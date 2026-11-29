@@ -1,5 +1,5 @@
 diff --git a/main-v188.js b/main-v188.js
-index 32feafc..598f660 100644
+index 32feafc..9c7920f 100644
 --- a/main-v188.js
 +++ b/main-v188.js
 @@ -79,7 +79,7 @@ function createDeskAiBridge() {
@@ -187,7 +187,8 @@ index 32feafc..598f660 100644
 +  const macdDelta=high?macd[a]-macd[b]:macd[b]-macd[a];
 +  if(a>=26&&priceDelta>=.1*atr&&macdDelta>=.05*atr)add(high?'MACD_BEARISH_DIVERGENCE':'MACD_BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'MACD12/26',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstValue:macd[a],secondValue:macd[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,atr,confirmationBars:2});
 +  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,priceDelta,atr,confirmationBars:2});
-+ }
+  }
+- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
 + return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,priorTrend,support,resistance,atr,volumeRatio,events};
 +}
 +function marketPushAllowed(event, now, settings = {}) {
@@ -204,8 +205,7 @@ index 32feafc..598f660 100644
 +  return Boolean(event.evidence.externalLevels?.length) && event.evidence.volumeRatio >= 1.5 &&
 +   (event.kind.endsWith('BREAKOUT') || event.kind === 'SWEEP' || event.kind === 'FAKEOUT' ||
 +    (event.kind.endsWith('_WICK') && event.evidence.sweep));
-  }
-- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
++ }
 + if (event.kind==='SWEEP'||event.kind==='FAKEOUT')return event.evidence.volumeRatio>=1.5;
 + if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
 + return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
@@ -334,7 +334,7 @@ index 32feafc..598f660 100644
  async function recordDeskMarketScan(owner,snapshot){
   if(!owner.ctx.storage?.transaction)return;
   const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
-@@ -8348,29 +8550,140 @@ async function recordDeskMarketScan(owner,snapshot){
+@@ -8348,29 +8550,170 @@ async function recordDeskMarketScan(owner,snapshot){
      if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
     }
     const envelope=await storage.get(structureRecordKey(symbol,tf)),record=envelope?.value;
@@ -417,16 +417,36 @@ index 32feafc..598f660 100644
 +   await tx.put(key,record);await tx.put(pointer,key);tickets.push(key);await tx.put(DESK_ACTIVE_KEY,tickets);
 +   owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
 +  }
-+  if(AlphaIntraday.intradaySession(now)==='CLOSE'&&tickets.length){
-+   const open=[];
-+   for(const key of tickets){const r=await tx.get(key);if(r?.plan?.personalIntraday&&['WAITING','OPEN'].includes(r.status))open.push(r.plan.asset+' '+r.plan.model);}
-+   if(open.length)await deskQueueAlert(tx,'SESSION_END:'+new Date(now+28800000).toISOString().slice(0,10),'聚流｜23:30 日内交易结束',open.join('、')+' 有未结模拟记录。请核对真实账户、平日内持仓并取消未成交挂单。');
++  if(deskCloseReminderDue(now)){
++   for(const key of tickets){
++    if(await deskQueueCloseReminder(tx,await tx.get(key),now))break;
++   }
 +  }
 +  report.personalSeen=seen;
 +  report.personalActive=active;
    await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
   });
  }
++function deskSessionCloseAt(now){
++ return Math.floor((now+28800000)/86400000)*86400000-28800000+1410*60000;
++}
++function deskCloseReminderDue(now){
++ const age=now-deskSessionCloseAt(now);
++ return age>=0 && age<300000;
++}
++async function deskQueueCloseReminder(tx,record,now){
++ if(!deskCloseReminderDue(now)||!['WAITING','OPEN'].includes(record?.status))return false;
++ const plan=record.plan;
++ if(!['BTC','ZEC'].includes(plan?.asset)||!(plan.personalIntraday||plan.horizon==='INTRADAY'))return false;
++ const closeAt=deskSessionCloseAt(now);
++ if(!(Date.parse(plan.capturedAt)<=closeAt))return false;
++ if(record.status==='WAITING' && !(Date.parse(plan.expiresAt)>=closeAt))return false;
++ const day=new Date(closeAt+28800000).toISOString().slice(0,10);
++ await deskQueueAlert(tx,'SESSION_END:'+day,'聚流｜23:30 日内交易结束',
++  '账本中有待处理的日内计划或模拟仓位。请核对 BTC、ZEC 的真实账户，平日内持仓并取消未成交挂单。',
++  {closeAt:new Date(closeAt).toISOString()});
++ return true;
++}
 +function deskEntryWindow(originAt,expiresAt,now){
 + const origin=Date.parse(originAt);
 + return Date.parse(expiresAt)>now && origin<=now &&
@@ -440,6 +460,16 @@ index 32feafc..598f660 100644
 + if(row.id.startsWith('PRICE:')&&(!(Date.parse(delivery?.expiresAt)>now)||(!delivery?.night&&sleepingAt(now,settings))))return 'PRICE_EXPIRED_OR_MUTED';
 + if(row.id.startsWith('PLAN:')||row.id.startsWith('NEAR:')){
 +  if(!deskEntryWindow(delivery?.eventAt,delivery?.expiresAt,now))return 'PLAN_OUTSIDE_ENTRY_WINDOW_OR_EXPIRED';
++ }
++ if(row.id.startsWith('ENTRY:')||row.id.startsWith('OUTCOME:')){
++  const eventAt=Date.parse(row.createdAt);
++  const age=now-eventAt;
++  if(!(age>=0&&age<300000)||sleepingAt(now,settings)||sleepingAt(eventAt,settings))return 'PAPER_EVENT_EXPIRED_OR_MUTED';
++  if(row.id.startsWith('ENTRY:')&&!deskEntryWindow(row.createdAt,new Date(eventAt+300000).toISOString(),now))return 'PAPER_ENTRY_OUTSIDE_WINDOW';
++ }
++ if(row.id.startsWith('SESSION_END:')){
++  const closeAt=deskSessionCloseAt(now);
++  if(!deskCloseReminderDue(now)||Date.parse(delivery?.closeAt)!==closeAt)return 'SESSION_REMINDER_EXPIRED';
 + }
 + if(row.id.startsWith('DT:')){
 +  const active=market?.personalActive?.[delivery?.key];
@@ -481,7 +511,7 @@ index 32feafc..598f660 100644
     let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
     await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id?r:{...r,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
    }
-@@ -8385,11 +8698,12 @@ async function deskLedgerStatistics(owner){
+@@ -8385,11 +8728,12 @@ async function deskLedgerStatistics(owner){
   for(let page=0;page<100;page++){
    const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
    const entries=[...batch.entries()];
@@ -496,7 +526,7 @@ index 32feafc..598f660 100644
    superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
   if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
   return value;
-@@ -8405,9 +8719,51 @@ async function deskOperations(owner){
+@@ -8405,9 +8749,51 @@ async function deskOperations(owner){
    tapes:[...tapes.entries()].filter(([key])=>ASSETS[key.split(':')[3]+'USDT']).map(([key,value])=>{const {ids,...safe}=value;return {asset:key.split(':')[3],venue:key.split(':')[4],...safe};}),
    analysisMode:'DETERMINISTIC_RULES',customGptInvoked:false,llmConfigured:false,liquidationMap:{available:false,reason:'需要授权的模型热图接口；深度挂单不是清算地图'}};
  }
@@ -548,7 +578,7 @@ index 32feafc..598f660 100644
   if(!value||!['enable','pause','test-notification','confirm-receipt','history'].includes(value.action))return {status:400,body:{error:'UNKNOWN_DESK_ACTION'}};
   if(value.action==='history'){
    if(value.before&&(!String(value.before).startsWith(DESK_JOURNAL_PREFIX)||String(value.before).length>200))return {status:400,body:{error:'INVALID_HISTORY_CURSOR'}};
-@@ -8478,7 +8834,7 @@ async function captureDeskPlans(owner,result,snapshot){
+@@ -8478,7 +8864,7 @@ async function captureDeskPlans(owner,result,snapshot){
      owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
      await tx.put(key,AlphaDeskAutonomy.createRecord(plan,now));await tx.put(pointer,key);await tx.put(eventPointer,key);if(setupPointer)await tx.put(setupPointer,key);active.push(key);await tx.put(DESK_ACTIVE_KEY,active);
      if(settings.enabled)await deskQueueAlert(tx,'PLAN:'+plan.id,'聚流｜'+plan.asset+' 正式模拟计划',
@@ -557,3 +587,24 @@ index 32feafc..598f660 100644
      return plan;
     });
     if(settings.enabled&&keepWatching)await DeskBridge.discover(owner,keepWatching);
+@@ -8504,6 +8890,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+    const updated=AlphaDeskAutonomy.advance(old,quotes[old.plan.asset],Date.now(),reviewed);
+    // Persist the lifecycle transition and its notification in the same transaction.
+    await storage.transaction(async tx=>{
++    if(deskCloseReminderDue(Date.now()))await deskQueueCloseReminder(tx,old,Date.now());
+     const material=updated.status!==old.status || updated.gaps!==old.gaps || updated.uncertain!==old.uncertain;
+     const elapsed=Date.parse(updated.lastQuoteAt)-Date.parse(saved.lastQuoteAt);
+     if(material || (updated.lastQuoteAt!==saved.lastQuoteAt && (!saved.lastQuoteAt || elapsed>=(old.status==='OPEN'?10000:60000))))await tx.put(key,updated);
+@@ -8519,7 +8906,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+    if(updated.status!==old.status||updated.uncertain!==old.uncertain)owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
+    if(['WAITING','OPEN'].includes(updated.status)){next.push(key);owner.deskLastQuote.set(key,updated.lastQuoteAt);}else owner.deskLastQuote.delete(key);
+   }
+-  if(JSON.stringify(active)!==JSON.stringify(next))await storage.put(DESK_ACTIVE_KEY,next);
++  const finished=active.filter(key=>!next.includes(key));
++  if(finished.length)await storage.transaction(async tx=>{
++   const current=await tx.get(DESK_ACTIVE_KEY)||[];
++   await tx.put(DESK_ACTIVE_KEY,current.filter(key=>!finished.includes(key)));
++  });
+  });
+ }
+ async function recordDeskTape(owner,asset,venues){

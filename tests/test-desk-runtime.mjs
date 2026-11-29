@@ -196,3 +196,36 @@ state.set('desk:v2:alerts',['first','second'].map(id=>({...opportunity,id:'PLAN:
 await api.flush(owner);
 assert.equal(delayedSends,1);
 assert.deepEqual(state.get('desk:v2:alerts').map(row=>row.status),['ACCEPTED','SUPPRESSED']);
+const closeTime=cutoff+30*60000;
+for(const id of ['ENTRY:paper','OUTCOME:paper']){
+ assert.ok(gate({id,createdAt:at(open)},open+300000,{},null));
+ assert.ok(gate({id,createdAt:at(closeTime)},closeTime,{},null));
+ assert.ok(gate({id},open,{},null));
+}
+assert.ok(gate({id:'ENTRY:paper',createdAt:at(cutoff-50)},cutoff,{},null));
+assert.equal(gate({id:'OUTCOME:paper',createdAt:at(cutoff-50)},cutoff,{},null),null);
+f.advance(closeTime-f.now());
+const ticket=structuredClone(state.get([...state.keys()].find(k=>k.startsWith('desk:v2:journal:')&&state.get(k)?.plan?.id===plan.id)));
+ticket.plan={...plan,personalIntraday:true,sessionEndAt:at(closeTime)};
+ticket.status='OPEN';ticket.lastQuoteAt=at(closeTime-1000);ticket.uncertain=false;
+state.set('close-ticket',ticket);state.set('desk:v2:active',['close-ticket']);
+state.set('desk:v2:alerts',[]);
+await api.tick(owner);
+assert.equal(state.get('close-ticket').status,'TIME_EXIT');
+const endNotice=state.get('desk:v2:alerts').find(r=>r.id.startsWith('SESSION_END:'));
+assert.ok(endNotice,'paper settlement and closing reminder survive either scheduling order');
+await api.market(owner,snapshot);
+assert.equal(state.get('desk:v2:alerts').filter(r=>r.id===endNotice.id).length,1);
+assert.equal(gate(endNotice,closeTime+299999,{},null),null);
+assert.ok(gate(endNotice,closeTime+300000,{},null));
+console.log('PASS session-end notice survives paper settlement; stale, quiet-hour and crossed-cutoff paper notices suppressed');
+// A scanner may register a new ticket while the ledger is awaiting a quote.
+state.set('close-ticket',{...ticket,status:'OPEN'});
+state.set('desk:v2:active',['close-ticket']);
+f.c.insertDuringQuote=async()=>{
+ state.set('desk:v2:active',['close-ticket','new-scan-ticket']);
+ return quote(price);
+};
+runInContext('deskDirectQuote=insertDuringQuote',f.c);
+await api.tick(owner);
+assert.deepEqual(Array.from(state.get('desk:v2:active')),['new-scan-ticket']);
