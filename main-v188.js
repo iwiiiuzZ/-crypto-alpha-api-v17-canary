@@ -7873,11 +7873,18 @@ function advance(record, quote, now, reviewPassed=false) {
   return r;
 }
 function statistics(rows) {
-  const closed=rows.filter(r=>['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
+  const closed=rows.filter(r=>!r.uncertain&&['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
   const values=closed.map(r=>r.exit.netR),wins=values.filter(x=>x>0),losses=values.filter(x=>x<0);
   let equity=0,peak=0,maxDrawdownR=0;for(const r of [...closed].sort((a,b)=>Date.parse(a.closedAt)-Date.parse(b.closedAt))){equity+=r.exit.netR;peak=Math.max(peak,equity);maxDrawdownR=Math.max(maxDrawdownR,peak-equity);}
-  return {policy:POLICY,sampleSize:closed.length,wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
-    averageNetR:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
+  const average=sample=>sample.length?sample.reduce((sum,r)=>sum+r,0)/sample.length:null;
+  return {policy:POLICY,ledgerType:'PAPER',sampleSize:closed.length,
+    paperEntries:rows.filter(r=>r.entry||r.status==='OPEN'||finite(r.exit?.netR)).length,
+    targetExits:closed.filter(r=>r.status==='WIN').length,
+    stopExits:closed.filter(r=>r.status==='LOSS').length,
+    timeExits:closed.filter(r=>r.status==='TIME_EXIT').length,
+    invalidations:rows.filter(r=>r.status==='INVALIDATED').length,
+    averageWinningR:average(wins),averageLosingR:average(losses),netExpectancyR:average(values),wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
+    averageNetR:average(values),profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
     maxDrawdownR,unresolved:rows.filter(r=>r.status==='UNRESOLVED'||r.uncertain).length,waiting:rows.filter(r=>r.status==='WAITING').length,open:rows.filter(r=>r.status==='OPEN').length,
     notEntered:rows.filter(r=>['EXPIRED','INVALIDATED','MISSED','SUPERSEDED'].includes(r.status)).length,
     limitation:'规则模型前向模拟；报价采样不能证明中间未触线，不是实盘胜率；多方案有相关性，不能视为组合收益'};
@@ -8536,6 +8543,19 @@ function reviewPersonalSetup(row,asset,now,tape,equity,btcSide){
  return {...row,quote,costPct,netRR:potential,coveredVenues:venues.map(v=>v.venue),sampleDeltaUsdt:buy-sell,okxSampleCvdDelta:cvd?delta:null,
   passed:Object.keys(checks).filter(k=>checks[k]),pending,stage:qualified?3:observable?stage:0,manualReviewReady:qualified,executionPermission:false};
 }
+function deskPersonalEvents(rows){
+ const events={};
+ for(const row of rows){
+  if(!row.eventKey||!(row.stage>0))continue;
+  const previous=events[row.eventKey];
+  if(!previous||row.stage>previous.stage){
+   events[row.eventKey]={...row,models:[row.id]};
+  }else if(row.stage===previous.stage&&!previous.models.includes(row.id)){
+   previous.models.push(row.id);
+  }
+ }
+ return events;
+}
 async function recordDeskMarketScan(owner,snapshot){
  if(!owner.ctx.storage?.transaction)return;
  const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
@@ -8589,12 +8609,7 @@ async function recordDeskMarketScan(owner,snapshot){
    recent[key]={at:now,rank:group.rank};
   }
   report.marketCooldown=recent;
-  const active={};
-  for(const row of report.personalIntraday.filter(r=>r.stage>0)){
-   const old=active[row.eventKey];
-   if(!old||row.stage>old.stage){active[row.eventKey]={...row,models:[...(old?.models||[]),row.id]};}
-   else old.models.push(row.id);
-  }
+  const active=deskPersonalEvents(report.personalIntraday);
   const seen=Object.fromEntries(Object.entries(previous.personalSeen||{}).filter(([,v])=>Date.parse(v.expiresAt)>now));
   for(const [key,row] of Object.entries(active)){
    if(!settings.enabled||seen[key]?.closed||row.stage<=(seen[key]?.stage||0))continue;
@@ -8728,7 +8743,7 @@ async function deskLedgerStatistics(owner){
  for(let page=0;page<100;page++){
   const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
   const entries=[...batch.entries()];
-  for(const [,r] of entries)compact.push({asset:r.plan?.asset,model:r.plan?.model,status:r.status,uncertain:r.uncertain,closedAt:r.closedAt,exit:r.exit?{netR:r.exit.netR}:null});
+  for(const [,r] of entries)compact.push({asset:r.plan?.asset,model:r.plan?.model,entry:Boolean(r.entry),status:r.status,uncertain:r.uncertain,closedAt:r.closedAt,exit:r.exit?{netR:r.exit.netR}:null});
   if(entries.length<100){complete=true;break;}cursor=entries.at(-1)[0];
  }
  const byAsset=Object.fromEntries(["ZEC","BTC"].map(asset=>[asset,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset))]));

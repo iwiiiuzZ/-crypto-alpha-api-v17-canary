@@ -67,11 +67,18 @@ export function advance(record, quote, now, reviewPassed=false) {
   return r;
 }
 export function statistics(rows) {
-  const closed=rows.filter(r=>['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
+  const closed=rows.filter(r=>!r.uncertain&&['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
   const values=closed.map(r=>r.exit.netR),wins=values.filter(x=>x>0),losses=values.filter(x=>x<0);
   let equity=0,peak=0,maxDrawdownR=0;for(const r of [...closed].sort((a,b)=>Date.parse(a.closedAt)-Date.parse(b.closedAt))){equity+=r.exit.netR;peak=Math.max(peak,equity);maxDrawdownR=Math.max(maxDrawdownR,peak-equity);}
-  return {policy:POLICY,sampleSize:closed.length,wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
-    averageNetR:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
+  const average=sample=>sample.length?sample.reduce((sum,r)=>sum+r,0)/sample.length:null;
+  return {policy:POLICY,ledgerType:'PAPER',sampleSize:closed.length,
+    paperEntries:rows.filter(r=>r.entry||r.status==='OPEN'||finite(r.exit?.netR)).length,
+    targetExits:closed.filter(r=>r.status==='WIN').length,
+    stopExits:closed.filter(r=>r.status==='LOSS').length,
+    timeExits:closed.filter(r=>r.status==='TIME_EXIT').length,
+    invalidations:rows.filter(r=>r.status==='INVALIDATED').length,
+    averageWinningR:average(wins),averageLosingR:average(losses),netExpectancyR:average(values),wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
+    averageNetR:average(values),profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
     maxDrawdownR,unresolved:rows.filter(r=>r.status==='UNRESOLVED'||r.uncertain).length,waiting:rows.filter(r=>r.status==='WAITING').length,open:rows.filter(r=>r.status==='OPEN').length,
     notEntered:rows.filter(r=>['EXPIRED','INVALIDATED','MISSED','SUPERSEDED'].includes(r.status)).length,
     limitation:'规则模型前向模拟；报价采样不能证明中间未触线，不是实盘胜率；多方案有相关性，不能视为组合收益'};

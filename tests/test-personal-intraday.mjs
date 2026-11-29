@@ -129,3 +129,10 @@ for(const symbol of ['BTC','ZEC'])for(const short of [false,true]){
  }
 }
 console.log('PASS review levels 0–3 with missing tape, stale trade, OI and equity filters; manual-only across 20 asset/model/direction combinations');
+const groupEvents=runInContext('deskPersonalEvents',fixture().c);
+for(const stages of [[2,3,3],[3,2,3],[3,3,2]]){
+ const setups=stages.map((stage,i)=>({stage,id:'DT0'+(i+1),eventKey:'BTC:long:time'}));
+ const event=groupEvents([...setups,setups[0]])['BTC:long:time'];
+ assert.equal(event.stage,3);
+ assert.deepEqual(Array.from(event.models),setups.filter(r=>r.stage===3).map(r=>r.id));
+}
