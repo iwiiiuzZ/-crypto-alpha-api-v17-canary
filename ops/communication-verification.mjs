@@ -5,7 +5,7 @@ export async function verifyCommunication(fetcher,origin,token,authorized){
  if(!token)throw Error('MISSING_SCANNER_TOKEN');
  const headers={authorization:'Bearer '+token};
  const request=async(path,method='GET')=>{const r=await fetcher(origin+path,{method,headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});if(!r.ok)throw Error('COMMUNICATION_HTTP_'+r.status);return r.json();};
- const before=await request('/scanner/status'),expected='crypto-alpha-worker-v27.6.3-acceptance-candidate-r3';
+ const before=await request('/scanner/status'),expected='crypto-alpha-worker-v27.6.3-desk-dual-r9';
  if(before.build!==expected||before.backendIdentity?.matched!==true||before.backendIdentity?.stateOwnerBuild!==expected)throw Error('TEST_IDENTITY_NOT_CONFIRMED');
  // Exactly one POST. A timeout/unknown outcome is never automatically retried.
  const sent=await request('/scanner/test','POST');
