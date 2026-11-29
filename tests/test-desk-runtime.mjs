@@ -156,3 +156,15 @@ await api.flush(owner);
 assert.equal(pushes,beforeStale);
 assert(state.get('desk:v2:alerts').every(r=>r.status==='SUPPRESSED'));
 console.log('PASS stale market and withdrawn personal opportunities cannot retry into Bark');
+const prefs=runInContext('({preference:deskPreference,prices:deskPriceAlerts})',f.c);
+assert.equal(await prefs.preference(owner,{action:'sleep-window',start:'24:18',end:'08:00',extreme:'no'}),400);
+assert.equal(await prefs.preference(owner,{action:'sleep-window',start:'23:30',end:'07:15',extreme:'no'}),200);
+const priceRule={action:'add-price',asset:'BTC',side:'above',price:'101',night:'yes'};
+await prefs.preference(owner,priceRule);await prefs.preference(owner,priceRule);
+assert.equal(state.get('desk:v2:automation').priceRules.length,1);
+for(const value of [100,102,103]){
+ f.advance(1000);
+ await prefs.prices(storage,{assets:{BTCUSDT:{ticker:quote(value)}}},f.now());
+}
+assert.equal(state.get('desk:v2:alerts').filter(row=>row.id.startsWith('PRICE:')).length,1);
+console.log('PASS authenticated preference validation and one-shot independent OKX crossing');

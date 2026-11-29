@@ -23,12 +23,17 @@ function trend(rows){
  return high(recent)>high(prior)&&low(recent)>low(prior)?1:high(recent)<high(prior)&&low(recent)<low(prior)?-1:0;
 }
 function compression(rows){
- if(rows.length<119)return false;
+ if(rows.length<120)return null;
  const tr=rows.map((r,i)=>Math.max(r.h-r.l,Math.abs(r.h-(rows[i-1]?.c??r.o)),Math.abs(r.l-(rows[i-1]?.c??r.o))));
  const atr=tr.map((_,i)=>i>=13?mean(tr.slice(i-13,i+1)):null);
- const widths=rows.slice(19).map((_,i)=>{const closes=rows.slice(i,i+20).map(r=>r.c),m=mean(closes);return 4*Math.sqrt(mean(closes.map(c=>(c-m)**2)))/m;});
+ const widths=rows.slice(19).map((_,i)=>{const closes=rows.slice(i,i+20).map(r=>r.c),m=mean(closes);return 4*Math.sqrt(mean(closes.map(c=>(c-m)**2)))/Math.abs(m);});
  const rank=[...widths.slice(-101,-1)].sort((a,b)=>a-b);
- return atr.at(-1)<.75*mean(atr.slice(-51,-1)) && widths.at(-1)<=rank[Math.floor((rank.length-1)*.2)] && high(rows.slice(-6))-low(rows.slice(-6))<high(rows.slice(-12,-6))-low(rows.slice(-12,-6));
+ if(!(atr.at(-1)<.75*mean(atr.slice(-51,-1))&&widths.at(-1)<=rank[Math.floor((rank.length-1)*.2)]))return null;
+ for(let n=12;n>=6;n--){
+  const box=rows.slice(-n),prior=rows.slice(-2*n,-n);
+  if(high(box)-low(box)<high(prior)-low(prior))return {length:n,high:high(box),low:low(box)};
+ }
+ return null;
 }
 export function intradaySetups(asset,frames,now){
  const session=intradaySession(now),bars=validBars(frames['15m'],quarter,now),hour=validBars(frames['1h'],4*quarter,now),four=validBars(frames['4h'],16*quarter,now);
@@ -43,10 +48,11 @@ export function intradaySetups(asset,frames,now){
  const opening=before.find(r=>ny.format(Date.parse(r.ts))===openingDate+' 09:30');
  const inCalendar=/^202[67]-/.test(openingDate)&&weekday>0&&weekday<6&&!closures.has(openingDate);
  const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
+ const box=compression(before);
  const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
- const matches=[pullback,ratio>=1.5&&retest(boundary),compression(before)&&ratio>=1.8&&retest(high(before.slice(-6))),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
+ const matches=[pullback,ratio>=1.5&&retest(boundary),box&&ratio>=1.8&&retest(box.high),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
  const lastClosed=Date.parse(last.ts)+quarter;
- const zoneAnchors=[reference.length?high(reference):null,boundary,high(before.slice(-6)),floor,opening?.h];
+ const zoneAnchors=[reference.length?high(reference):null,boundary,box?.high,floor,opening?.h];
  const priorHourly=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).map(mirror);
  const atr=mean(before.slice(-14).map((r,i)=>{const prev=before.at(i-15);return Math.max(r.h-r.l,Math.abs(r.h-prev.c),Math.abs(r.l-prev.c));}));
  const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;

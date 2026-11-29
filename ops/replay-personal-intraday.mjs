@@ -4,7 +4,24 @@ import path from 'node:path';
 import { intradaySession,intradaySetups } from '../modules/desk-intraday.mjs';
 const intervals={'15m':900000,'1h':3600000,'4h':14400000};
 const root=process.argv[2];
-const result={source:'Binance USD-M perpetual klines',scope:'price structure only, no execution or outcome labels',assets:{}};
+const result={source:'Binance USD-M perpetual klines',scope:'结构代理回放。入场取确认后下一分钟开盘，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。',assets:{}};
+function simulate(row,now,minutes,costBps){
+ const start=minutes.get(now);
+ if(!start)return 'missing';
+ const sign=row.direction==='LONG'?1:-1,entry=start.o,cost=entry*costBps/10000;
+ if(entry<row.entryLow||entry>row.entryHigh)return 'outside';
+ const risk=sign*(entry-row.stop)+cost,reward=sign*(row.target-entry)-cost;
+ if(!(risk>0&&reward/risk>=2))return 'rr';
+ const end=Math.floor((now+28800000)/86400000)*86400000-28800000+1410*60000;
+ for(let t=now;t<end;t+=60000){
+  const b=minutes.get(t);if(!b)return 'missing';
+  const stopped=sign===1?b.l<=row.stop:b.h>=row.stop,won=sign===1?b.h>=row.target:b.l<=row.target;
+  if(stopped&&won)return 'ambiguous';
+  const mark=stopped?(sign===1?Math.min(row.stop,b.o):Math.max(row.stop,b.o)):won?row.target:b.c;
+  if(stopped||won||t+60000===end)return (sign*(mark-entry)-cost)/risk;
+ }
+ return 'missing';
+}
 for(const asset of ['BTC','ZEC']){
  const bars={},index={};
  for(const [tf,ms] of Object.entries(intervals)){
@@ -13,6 +30,8 @@ for(const asset of ['BTC','ZEC']){
   index[tf]=0;
  }
  const counts=Object.fromEntries(['DT01','DT02','DT03','DT04','DT05'].map(id=>[id,{matched:0,geometry:0}]));
+ const minuteFile=path.join(root,asset+'-1m.json'),minutes=new Map(JSON.parse(fs.readFileSync(minuteFile)).map(r=>[Date.parse(r.ts),r]));
+ const scenarios=[15,30].map(costBps=>({costBps,models:Object.fromEntries(Object.keys(counts).map(id=>[id,{observed:0,outside:0,rr:0,missing:0,ambiguous:0,samples:[],meanNetR:null,maxDrawdownR:null}]))}));
  let sessions=0;
  for(const bar of bars['15m']){
   const now=Date.parse(bar.ts)+intervals['15m'];
@@ -25,9 +44,21 @@ for(const asset of ['BTC','ZEC']){
   sessions++;
   for(const row of intradaySetups(asset,frames,now)){
    if(row.structureMatched)counts[row.id].matched++;
-   if(Number.isFinite(row.stop))counts[row.id].geometry++;
+   if(Number.isFinite(row.stop)){
+    counts[row.id].geometry++;
+    for(const scenario of scenarios){
+     const record=scenario.models[row.id],outcome=simulate(row,now,minutes,scenario.costBps);
+     record.observed++;
+     if(typeof outcome==='number')record.samples.push(outcome);else record[outcome]++;
+    }
+   }
   }
  }
- result.assets[asset]={start:bars['15m'][0].ts,end:bars['15m'].at(-1).ts,bars15m:bars['15m'].length,entryWindowChecks:sessions,counts};
+ for(const scenario of scenarios)for(const record of Object.values(scenario.models)){
+  if(!record.samples.length)continue;
+  let total=0,peak=0,dd=0;for(const r of record.samples){total+=r;peak=Math.max(peak,total);dd=Math.max(dd,peak-total);}
+  record.meanNetR=total/record.samples.length;record.maxDrawdownR=dd;
+ }
+ result.assets[asset]={scenarios,start:bars['15m'][0].ts,end:bars['15m'].at(-1).ts,bars15m:bars['15m'].length,entryWindowChecks:sessions,counts};
 }
 console.log(JSON.stringify(result,null,2));

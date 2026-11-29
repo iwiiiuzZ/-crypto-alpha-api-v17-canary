@@ -22,3 +22,8 @@ assert(scanMarketFrame('ZEC','15m',f,now).events.some(e=>e.kind==='BULLISH_DIVER
 const report=scanMarket({assets:{BTCUSDT:{timeframes:{'15m':f}}}},now);assert.equal(report.frames.length,3);
 const source=fs.readFileSync(new URL('../main-v188.js',import.meta.url),'utf8'),module=fs.readFileSync(new URL('../modules/desk-market-scanner.mjs',import.meta.url),'utf8').replaceAll('export const ','const ').replaceAll('export function ','function ');assert(source.includes(module));
 console.log('PASS closed-bar breakouts, volume, wicks, two-bar divergence, stale/gapped data rejection, embedded production parity');
+f=frame();Object.assign(f.recentCandles.at(-1),{o:100,c:100,h:104,l:99.8,volume:170});
+assert(scanMarketFrame('ZEC','15m',f,now).events.some(e=>e.kind==='SWEEP'&&e.evidence.boundary===101));
+Object.assign(f.recentCandles.at(-2),{o:100,c:104,h:105,l:99,volume:210});
+assert(scanMarketFrame('BTC','15m',f,now).events.some(e=>e.kind==='FAKEOUT'&&e.direction==='DOWN'));
+console.log('PASS closed external sweep and prior breakout failure classified independently');

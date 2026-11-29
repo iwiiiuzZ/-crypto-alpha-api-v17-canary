@@ -1,8 +1,120 @@
 {
   "source": "Binance USD-M perpetual klines",
-  "scope": "price structure only, no execution or outcome labels",
+  "scope": "结构代理回放。入场取确认后下一分钟开盘，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。",
   "assets": {
     "BTC": {
+      "scenarios": [
+        {
+          "costBps": 15,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 1,
+              "outside": 1,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 3,
+              "outside": 3,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        },
+        {
+          "costBps": 30,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 1,
+              "outside": 1,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 3,
+              "outside": 3,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        }
+      ],
       "start": "2026-08-01T00:00:00+00:00",
       "end": "2026-10-31T23:45:00+00:00",
       "bars15m": 8832,
@@ -31,6 +143,118 @@
       }
     },
     "ZEC": {
+      "scenarios": [
+        {
+          "costBps": 15,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 2,
+              "outside": 2,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        },
+        {
+          "costBps": 30,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 2,
+              "outside": 2,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        }
+      ],
       "start": "2026-08-01T00:00:00+00:00",
       "end": "2026-10-31T23:45:00+00:00",
       "bars15m": 8832,
