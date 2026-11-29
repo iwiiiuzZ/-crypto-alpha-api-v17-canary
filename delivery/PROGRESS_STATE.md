@@ -7,3 +7,5 @@
 涉及 main-v188.js、modules/desk-intraday.mjs、modules/desk-market-scanner.mjs、tests/test-personal-intraday.mjs、ops/run-tests.mjs 及 delivery 内的验收记录。
 
 r10 开发中。新增事件结构保护、首个现实目标、入场区域和费用估算、欧易行情及多来源主动流复核、CVD采样、DT03 OI和DT05指数确认、三级提醒归并、按结构去重模拟记录及23:30模拟退出。新增回放程序 ops/replay-personal-intraday.mjs 和度量数据。未完成手机和实时联动验收、真实成交凭证分账、异常市场全分类、窗口/冷却全通道覆盖及生产发布。重启时以分支最新提交为起点。
+
+站点源码 8030d9ec2a1c6b65fdfddb9527075ebf519196f0 与可部署产物已保存，Sites 版本 appgprj_6aef13cf425881919bf5f601204a1c47~appgver_9489a1d536fc8191b8c0f7dd11ff56ab。页面消费实际 personalIntraday 回执，免费开场白已调整为日内优先。未发布到生产。后台验证基线 e634885，统一测试72/72。下一项是补足真实成交证据输入、告警分类及全路径门控，做双币回放成本场景及实时验证，然后联合发布和核验。

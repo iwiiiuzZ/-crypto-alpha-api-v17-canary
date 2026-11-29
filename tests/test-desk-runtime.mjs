@@ -147,3 +147,12 @@ const once=JSON.stringify([...previousStore]);
 await migration(migratedStorage);
 assert.equal(JSON.stringify([...previousStore]),once);
 console.log('PASS retired ETH never repriced or pushed; BTC watches and settled history preserved across restart');
+
+// A transient outage must not deliver yesterday's opportunity on recovery.
+const staleAt=at(f.now()-3600000);
+state.set('desk:v2:alerts',[{id:'MARKET:BTC:15m:old',status:'FAILED',nextAt:0,delivery:{events:[{asset:'BTC',timeframe:'15m',kind:'RANGE_VOLUME_SHOCK',confirmedAt:staleAt,evidence:{}}]}},{id:'DT:BTC:old:3',status:'FAILED',nextAt:0,delivery:{key:'missing',stage:3,expiresAt:staleAt}}]);
+const beforeStale=pushes;
+await api.flush(owner);
+assert.equal(pushes,beforeStale);
+assert(state.get('desk:v2:alerts').every(r=>r.status==='SUPPRESSED'));
+console.log('PASS stale market and withdrawn personal opportunities cannot retry into Bark');
