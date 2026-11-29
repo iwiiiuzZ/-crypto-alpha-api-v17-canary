@@ -1246,8 +1246,6 @@ const MACRO_REFERENCE_SOURCES=Object.freeze([
  {id:'US_INITIAL_CLAIMS',url:'https://fred.stlouisfed.org/series/ICSA',type:'claims',series:'ICSA'},
  {id:'US_CONTINUED_CLAIMS',url:'https://fred.stlouisfed.org/series/CCSA',type:'claims',series:'CCSA'},
  {id:'IBIT_HOLDINGS',url:'https://www.ishares.com/us/products/333011/ishares-bitcoin-trust-etf/latest-holdings.csv',type:'issuer',fund:'IBIT'},
- {id:'ETHA_HOLDINGS',url:'https://www.ishares.com/us/products/337614/ishares-ethereum-trust-etf/latest-holdings.csv',type:'issuer',fund:'ETHA'},
- {id:'OKX_ETH_OPTIONS',url:'https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=ETH-USD',type:'option',asset:'ETH'},
  {id:'OKX_BTC_OPTIONS',url:'https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=BTC-USD',type:'option',asset:'BTC'}
 ]);
 async function collectMacroReferences({fetcher=fetch,now=Date.now,selectedIds=null}={}){
@@ -1281,11 +1279,11 @@ function summarizeMacroReferences(saved,now=Date.now()){
    fetchedAt:r?.fetchedAt||null,lastAttemptAt:r?.lastAttemptAt||null,lastSuccessAt:r?.lastSuccessAt||null,nextAttemptAt:r?.nextAttemptAt?new Date(r.nextAttemptAt).toISOString():null,httpStatus:r?.httpStatus??null,
    revision:r?.revision||null,transport:r?.transport||'DIRECT',directHttpStatus:r?.directHttpStatus??null,data:fresh?r.data:null};
  });
- return{revision:MACRO_REFERENCE_REVISION,checkedAt:new Date(now).toISOString(),sourceCount:6,availableCount:rows.filter(r=>r.status==='ok').length,sources:rows,dxy:{status:'NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED'},
+ return{revision:MACRO_REFERENCE_REVISION,checkedAt:new Date(now).toISOString(),sourceCount:rows.length,availableCount:rows.filter(r=>r.status==='ok').length,sources:rows,dxy:{status:'NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED'},
   scope:'REFERENCE_CONTEXT_NOT_NEW_TRADE_OR_NOTIFICATION_GATE',allMarketCoverage:false,latestEconomicPublicationVerified:false,tradeDirection:null,openNowAllowed:false};
 }
 function macroReferenceReceipts(summary,consumedAt){
- return{revision:summary?.revision||MACRO_REFERENCE_REVISION,consumedAt,sources:(summary?.sources||[]).map(r=>({source:r.id,status:r.status,fetchedAt:r.fetchedAt,dataAsOf:r.data?.asOf||r.data?.weekEnding||null,reason:r.reason||null,transport:r.transport||'DIRECT',directHttpStatus:r.directHttpStatus??null})),scope:'SCANNER_CONSUMED_REFERENCE_CONTEXT_NOT_ECONOMIC_EVENT_CONFIRMATION'};
+ return{revision:summary?.revision||MACRO_REFERENCE_REVISION,consumedAt,sources:(summary?.sources||[]).filter(r=>MACRO_REFERENCE_SOURCES.some(s=>s.id===r.id)).map(r=>({source:r.id,status:r.status,fetchedAt:r.fetchedAt,dataAsOf:r.data?.asOf||r.data?.weekEnding||null,reason:r.reason||null,transport:r.transport||'DIRECT',directHttpStatus:r.directHttpStatus??null})),scope:'SCANNER_CONSUMED_REFERENCE_CONTEXT_NOT_ECONOMIC_EVENT_CONFIRMATION'};
 }
 async function refreshMacroReferenceCache(owner,{fetcher=fetch,now=Date.now,collect=collectMacroReferences}={}){
  if(owner.macroReferenceWork)return owner.macroReferenceWork;
@@ -1293,15 +1291,18 @@ async function refreshMacroReferenceCache(owner,{fetcher=fetch,now=Date.now,coll
   const storage=owner.ctx.storage,began=now(),saved=await storage.get(MACRO_REFERENCE_KEY)||{records:{}};
   const envelope=await storage.get(CLAIMS_REFERENCE_RELAY_KEY);
   const relay=envelope?.expiresAt>began?envelope.value:null;
-  let relayChanged=false;
+  let cacheChanged=false;
+  for (const id of ['ETHA_HOLDINGS','OKX_ETH_OPTIONS']) {
+   if (Object.hasOwn(saved.records,id)) { delete saved.records[id]; cacheChanged=true; }
+  }
   for(const spec of MACRO_REFERENCE_SOURCES.filter(s=>s.type==='claims')){
    const r=relay?.records?.[spec.id],old=saved.records?.[spec.id];
    if(r&&age(r.fetchedAt,began)>=-5000&&age(r.fetchedAt,began)<=CLAIMS_RELAY_MAX_AGE_MS&&(!old?.fetchedAt||Date.parse(r.fetchedAt)>Date.parse(old.fetchedAt))){
     saved.records[spec.id]={id:spec.id,status:'ok',revision:MACRO_REFERENCE_REVISION,fetchedAt:r.fetchedAt,lastSuccessAt:r.fetchedAt,lastAttemptAt:old?.lastAttemptAt||r.fetchedAt,nextAttemptAt:old?.nextAttemptAt||0,
-     transport:'AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY',directHttpStatus:old?.directHttpStatus??old?.httpStatus??null,httpStatus:200,data:parseClaimsHtml(r.body,{series:spec.series,now:began})};relayChanged=true;
+     transport:'AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY',directHttpStatus:old?.directHttpStatus??old?.httpStatus??null,httpStatus:200,data:parseClaimsHtml(r.body,{series:spec.series,now:began})};cacheChanged=true;
    }
   }
-  if(relayChanged)await storage.put(MACRO_REFERENCE_KEY,saved);
+  if(cacheChanged)await storage.put(MACRO_REFERENCE_KEY,saved);
   if(saved.leaseUntil>began)return summarizeMacroReferences(saved,began);
   const due=MACRO_REFERENCE_SOURCES.filter(s=>{const r=saved.records?.[s.id];return !r||r.revision!==MACRO_REFERENCE_REVISION||(!(r.nextAttemptAt>began)&&(r.status!=='ok'||(r.transport==='AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY'&&age(r.fetchedAt,began)>CLAIMS_RELAY_MAX_AGE_MS)||age(r.lastAttemptAt,began)>=policy(s).refreshMs));});
   if(!due.length)return summarizeMacroReferences(saved,began);
@@ -3502,6 +3503,21 @@ function aggregateGateStats(points, bars, label) {
   const lastOi = [...sample].reverse().find((point) => Number.isFinite(point.openInterestUsd))?.openInterestUsd;
   const longLiquidationUsd = sample.reduce((sum, point) => sum + point.longLiquidationUsd, 0);
   const shortLiquidationUsd = sample.reduce((sum, point) => sum + point.shortLiquidationUsd, 0);
+  // A rolling three-sample window moves every five minutes. Anchor DT03 to
+  // the quarter-hour close even when the scanner revisits it later.
+  let closedQuarterOi = null;
+  if (label === "15m") {
+    const end = Math.floor(Math.min(sample.at(-1).timestamp, Date.now() / 1000) / 900) * 900;
+    const quarter = points.filter(point => point.timestamp >= end - 900 && point.timestamp <= end);
+    if (quarter.length === 4 && quarter.every((point, i) =>
+        point.timestamp === end - 900 + i * 300 && Number.isFinite(point.openInterestUsd) && point.openInterestUsd > 0)) {
+      closedQuarterOi = {
+        startAt: new Date((end - 900) * 1000).toISOString(),
+        endAt: new Date(end * 1000).toISOString(),
+        changePct: (quarter[3].openInterestUsd / quarter[0].openInterestUsd - 1) * 100
+      };
+    }
+  }
   return {
     status: "ok",
     interval: label,
@@ -3522,6 +3538,7 @@ function aggregateGateStats(points, bars, label) {
     netLiquidationUsd: round(shortLiquidationUsd - longLiquidationUsd, 2),
     startAt: Number.isFinite(sample[0].timestamp) ? new Date(sample[0].timestamp * 1000).toISOString() : null,
     endAt: Number.isFinite(sample.at(-1).timestamp) ? new Date(sample.at(-1).timestamp * 1000).toISOString() : null,
+    ...(label === "15m" ? {closedQuarterOi} : {}),
     openInterestReferenceAt: Number.isFinite(oiReference?.timestamp) ? new Date(oiReference.timestamp * 1000).toISOString() : null,
     includesCurrentPartialBucket: true,
   };
@@ -8514,7 +8531,17 @@ function reviewPersonalSetup(row,asset,now,tape,equity,btcSide){
  if(!row.eventKey)return row;
  const sign=row.direction==='LONG'?1:-1,quote=AlphaDeskDecision.deskQuote(asset?.ticker,now,10000);
  const book=asset?.crossVenueLiquidity,depthAge=now-Date.parse(book?.checkedAt);
- const venues=(book?.venues||[]).filter(v=>v.status==='ok'&&Number.isFinite(v.tradeAgeSeconds)&&v.tradeAgeSeconds>=0&&v.tradeAgeSeconds<10);
+ const venues=[],seenVenues=new Set();
+ for(const sample of book?.venues||[]){
+  const venue=String(sample?.venue??'').trim().toUpperCase();
+  if(!venue||seenVenues.has(venue)||sample.status!=='ok')continue;
+  const {tradeAgeSeconds:age,flow}=sample;
+  if(!Number.isFinite(age)||age<0||age>=10||
+     !Number.isFinite(flow?.buyUsdt)||flow.buyUsdt<0||
+     !Number.isFinite(flow?.sellUsdt)||flow.sellUsdt<0||flow.buyUsdt+flow.sellUsdt<=0)continue;
+  seenVenues.add(venue);
+  venues.push(sample);
+ }
  const buy=venues.reduce((s,v)=>s+(v.flow?.buyUsdt??0),0),sell=venues.reduce((s,v)=>s+(v.flow?.sellUsdt??0),0);
  const price=sign===1?quote.ask:quote.bid,worst=sign===1?row.entryHigh:row.entryLow;
  const funding=asset?.derivatives?.funding, costPct=estimatedCandidateCost(asset,row.direction);
@@ -8533,10 +8560,11 @@ function reviewPersonalSetup(row,asset,now,tape,equity,btcSide){
  const closed=Date.parse(row.confirmedAt),start=closed-900000;
  const buckets=(tape?.buckets||[]).filter(v=>v.at>=start&&v.at<closed);
  const delta=buckets.reduce((n,v)=>n+v.buy-v.sell,0);
- const cvd=tape?.status==='sampled'&&now-Date.parse(tape.checkedAt)<=75000&&buckets.length===15&&buckets.every((v,i)=>v.at===start+i*60000)&&sign*delta>0;
+ const tapeAge=now-Date.parse(tape?.checkedAt);
+ const cvd=tape?.status==='sampled'&&tapeAge>=0&&tapeAge<=75000&&buckets.length===15&&buckets.every((v,i)=>v.at===start+i*60000&&Number.isFinite(v.buy)&&v.buy>=0&&Number.isFinite(v.sell)&&v.sell>=0)&&sign*delta>0;
  if(!cvd)pending.push('OKX 同期15分钟主动成交差采样');
- const oi=asset?.capitalFlow?.periods?.['15m'];
- if(row.id==='DT03'&&!(oi?.status==='ok'&&Date.parse(oi.startAt)<=start+60000&&Math.abs(Date.parse(oi.endAt)-closed)<=60000&&oi.openInterestChangePct>0))pending.push('同期OI增加');
+ const oiPeriod=asset?.capitalFlow?.periods?.['15m'],oi=oiPeriod?.closedQuarterOi;
+ if(row.id==='DT03'&&!(oiPeriod?.status==='ok'&&Date.parse(oi?.startAt)===start&&Date.parse(oi?.endAt)===closed&&Number.isFinite(oi?.changePct)&&oi.changePct>0))pending.push('同期OI增加');
  if(row.id==='DT05'&&(equity!==sign||btcSide!==row.direction))pending.push('美股指数与BTC环境确认');
  const observable=checks['新机会时段与结构有效期']&&checks['欧易独立成交及盘口']&&checks['资金费用来源']&&potential>=2;
  const qualified=observable&&stage===2&&!pending.length;

@@ -57,8 +57,6 @@ export const MACRO_REFERENCE_SOURCES=Object.freeze([
  {id:'US_INITIAL_CLAIMS',url:'https://fred.stlouisfed.org/series/ICSA',type:'claims',series:'ICSA'},
  {id:'US_CONTINUED_CLAIMS',url:'https://fred.stlouisfed.org/series/CCSA',type:'claims',series:'CCSA'},
  {id:'IBIT_HOLDINGS',url:'https://www.ishares.com/us/products/333011/ishares-bitcoin-trust-etf/latest-holdings.csv',type:'issuer',fund:'IBIT'},
- {id:'ETHA_HOLDINGS',url:'https://www.ishares.com/us/products/337614/ishares-ethereum-trust-etf/latest-holdings.csv',type:'issuer',fund:'ETHA'},
- {id:'OKX_ETH_OPTIONS',url:'https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=ETH-USD',type:'option',asset:'ETH'},
  {id:'OKX_BTC_OPTIONS',url:'https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=BTC-USD',type:'option',asset:'BTC'}
 ]);
 export async function collectMacroReferences({fetcher=fetch,now=Date.now,selectedIds=null}={}){

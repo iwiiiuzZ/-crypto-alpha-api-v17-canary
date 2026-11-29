@@ -21,3 +21,5 @@ B12/B13 的候选 Worker 源 blob 9c7920fe4adaf1f11174ebb8776998bd3c985e6b。统
 2026-11-30 断点核验。候选源码 5aeb92bc5a7ff3e82dd864a665ab272232fc7ef8 与 test-release-identity 的记录一致。隔离回归汇总为 72/72。再次实跑个人日内策略和模拟统计两个套件，通过多模型分阶段合并、收益与退出原因的独立统计。未作同版本生产签收。
 
 Worker 源 1a3244aaf54111288babe77ad550562f9d425bc1 的 npm test 完整实跑 72/72。新增事件计数回归覆盖两个模型同一结构、重复扫描、恢复持久状态、失效后重新出现、事件过期和重启后 API 分组读数；API 回归另行直接运行通过。生产公开 health、diagnostics、openapi 三个 GET 均实测 HTTP 200，运行版本 r9、API 7.6.0、状态绑定 BOUND、四个公开契约操作；diagnostics 的 monitoringState 为 NOT_CHECKED。未作为候选 r10 的生产通过证据，未发送手机通知。
+
+2026-11-30 北京上午，候选 Worker 源 f965dac7e2ad5822f069125afef4fa612bd37bad。node --check 与 64 套隔离单元测试通过。复核覆盖双品种、五模型、多空、重复场所、无成交来源、未来采样时间、错位或缺样的 OI，并逐字段对照旧 Gate 聚合结果。另从 Gate 免费公共合约统计接口实取 BTC_USDT 与 ZEC_USDT 各 50 条五分钟记录，用候选的 parseGateStats 解析。北京时间 07:30–07:45 的 15 分钟 OI 美元金额变化分别为 -0.27464% 与 +1.97037%，仅验证单交易所同期窗口。另从当前出口读取 OKX 两币的成交、盘口及 K 线，六个请求均 HTTP 403；无法据此验证生产 Worker 的执行报价。未重复发送 Bark。

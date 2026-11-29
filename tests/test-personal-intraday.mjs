@@ -100,6 +100,19 @@ const {runInContext}=await import('node:vm');
 const review=runInContext('reviewPersonalSetup',fixture().c);
 const timestamp=new Date(t).toISOString();
 const start=t-900000;
+const aggregateOi=runInContext('aggregateGateStats',fixture().c);
+const points=Array.from({length:4},(_,i)=>({timestamp:start/1000+i*300,openInterestUsd:100+i,buyUsd:10,sellUsd:5,longLiquidationUsd:0,shortLiquidationUsd:0}));
+const oiWindow=aggregateOi(points,3,'15m');
+assert.ok(oiWindow.closedQuarterOi);
+assert.deepEqual(aggregateOi([...points,{...points[3],timestamp:t/1000+300}],3,'15m').closedQuarterOi,oiWindow.closedQuarterOi);
+const legacySource=(await import('node:fs')).readFileSync(new URL('./baselines/V27_5_0_main-v188.js',import.meta.url),'utf8');
+const legacyAggregate=runInContext(legacySource.slice(legacySource.indexOf('function aggregateGateStats('),legacySource.indexOf('function parseGateStats('))+';aggregateGateStats',fixture().c);
+for(const sample of [points,points.slice(1),points.map((p,i)=>i===3?{...p,openInterestUsd:null}:p)]){
+ const {closedQuarterOi,...unchanged}=aggregateOi(sample,3,'15m');
+ assert.deepEqual(JSON.parse(JSON.stringify(unchanged)),JSON.parse(JSON.stringify(legacyAggregate(sample,3,'15m'))));
+}
+assert.equal(aggregateOi(points.slice(1),3,'15m').closedQuarterOi,null);
+assert.equal(aggregateOi(points.map((v,i)=>i===1?{...v,timestamp:v.timestamp-300}:v),3,'15m').closedQuarterOi,null);
 for(const symbol of ['BTC','ZEC'])for(const short of [false,true]){
  const flow=short?{buy:10,sell:30}:{buy:30,sell:10};
  const tape={status:'sampled',checkedAt:timestamp,buckets:Array.from({length:15},(_,i)=>({at:start+i*60000,...flow}))};
@@ -109,16 +122,27 @@ for(const symbol of ['BTC','ZEC'])for(const short of [false,true]){
   const data={ticker:{status:'ok',source:'OKX_USDT_PERPETUAL',last:entry,bid:entry-.001,ask:entry+.001,exchangeTimestamp:timestamp,lastTradeTimestamp:timestamp,bookTimestamp:timestamp},
    crossVenueLiquidity:{checkedAt:timestamp,arrivalRecheck:{passed:true},venues:['OKX','BYBIT'].map(venue=>({venue,status:'ok',tradeAgeSeconds:1,flow:{buyUsdt:flow.buy,sellUsdt:flow.sell}}))},
    derivatives:{funding:{status:'ok',ratePct:.01}},
-   capitalFlow:{periods:{'15m':{status:'ok',startAt:new Date(start).toISOString(),endAt:timestamp,openInterestChangePct:1}}}};
+   capitalFlow:{periods:{'15m':{...oiWindow,closedQuarterOi:{...oiWindow.closedQuarterOi}}}}};
   const check=(sample=tape,equity=short?-1:1)=>review(row,data,t,sample,equity,row.direction);
   const ready=check();
   assert.equal(ready.stage,3,symbol+' '+id+' '+ready.pending);
   assert.equal(ready.manualReviewReady,true);
   assert.equal(ready.executionPermission,false);
   assert.equal(check({...tape,buckets:tape.buckets.slice(1)}).stage,2);
+  assert.equal(check({...tape,checkedAt:new Date(t+1).toISOString()}).stage,2);
+  const samples=data.crossVenueLiquidity.venues;
+  for(const invalid of [{...samples[1],venue:'okx'},{...samples[1],flow:null},{...samples[1],flow:{buyUsdt:0,sellUsdt:0}}]){
+   data.crossVenueLiquidity.venues=[samples[0],invalid];
+   assert.equal(check().stage,2);
+  }
+  data.crossVenueLiquidity.venues=samples;
   if(id==='DT05')assert.equal(check(tape,0).stage,2);
   if(id==='DT03'){
-   data.capitalFlow.periods['15m'].openInterestChangePct=0;
+   const oi=data.capitalFlow.periods['15m'].closedQuarterOi;
+   oi.startAt=new Date(start-3600000).toISOString();
+   assert.equal(check().stage,2);
+   oi.startAt=new Date(start).toISOString();
+   oi.changePct=0;
    assert.equal(check().stage,2);
   }
   const near=row.entryHigh+row.atr15*.15;

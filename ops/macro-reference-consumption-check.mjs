@@ -3,7 +3,9 @@ import {pathToFileURL} from 'node:url';
 import {requestJson} from './diagnostics.mjs';
 import {R5_BUILD} from './r5-preflight.mjs';
 export function reconcileMacroReferences(context,status,{now=Date.now(),build=R5_BUILD}={}){
- const expected=['US_INITIAL_CLAIMS','US_CONTINUED_CLAIMS','IBIT_HOLDINGS','ETHA_HOLDINGS','OKX_ETH_OPTIONS','OKX_BTC_OPTIONS'];
+ const retired=['ETHA_HOLDINGS','OKX_ETH_OPTIONS'];
+ const intradayBuild=build==='crypto-alpha-worker-v27.6.3-desk-dual-r10';
+ const expected=['US_INITIAL_CLAIMS','US_CONTINUED_CLAIMS','IBIT_HOLDINGS','ETHA_HOLDINGS','OKX_ETH_OPTIONS','OKX_BTC_OPTIONS'].filter(id=>!intradayBuild||!retired.includes(id));
  const receipt=status?.diagnostics?.macroReferenceReceipts;
  const rows=expected.map(id=>{
   const source=context?.sources?.find(x=>x.id===id),consumed=receipt?.sources?.find(x=>x.source===id);
@@ -15,7 +17,7 @@ export function reconcileMacroReferences(context,status,{now=Date.now(),build=R5
  });
  const identity=status?.backendIdentity;
  const matched=identity?.matched===true&&identity?.frontendBuild===build&&identity?.stateOwnerBuild===build;
- return{passed:matched&&rows.every(r=>r.passed),matched,build,generatedAt:new Date(now).toISOString(),consumedAt:receipt?.consumedAt||null,sources:rows,dxy:context?.dxy||null,scope:'ACTUAL_CACHED_REFERENCE_BATCH_CONSUMPTION_NOT_PROFIT_OR_NEW_TRADE_SIGNAL'};
+ return{passed:matched&&rows.every(r=>r.passed)&&(!intradayBuild||(!context?.sources?.some(s=>retired.includes(s.id))&&!receipt?.sources?.some(s=>retired.includes(s.source)))),matched,build,generatedAt:new Date(now).toISOString(),consumedAt:receipt?.consumedAt||null,sources:rows,dxy:context?.dxy||null,scope:'ACTUAL_CACHED_REFERENCE_BATCH_CONSUMPTION_NOT_PROFIT_OR_NEW_TRADE_SIGNAL'};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {origin}=JSON.parse(fs.readFileSync(new URL('./config.json',import.meta.url),'utf8'));

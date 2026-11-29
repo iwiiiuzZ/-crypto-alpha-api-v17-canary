@@ -25,10 +25,7 @@ jobs:
           ['FRED_CCSA_HTML','https://fred.stlouisfed.org/series/CCSA'],
           ['DOL_BULLETINS','https://content.govdelivery.com/accounts/USDOL/bulletins.rss'],
           ['IBIT','https://www.ishares.com/us/products/333011/ishares-bitcoin-trust-etf/latest-holdings.csv'],
-          ['ETHA','https://www.ishares.com/us/products/337614/ishares-ethereum-trust-etf/latest-holdings.csv'],
-          ['OKX_ETH_OPTIONS','https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=ETH-USD'],
           ['OKX_BTC_OPTIONS','https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=BTC-USD'],
-          ['DERIBIT_ETH_OPTIONS','https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=ETH&kind=option'],
           ['DERIBIT_BTC_OPTIONS','https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option']];
           const report={scope:'PUBLIC_OFFICIAL_SOURCE_FEASIBILITY_NOT_PRODUCTION_INTEGRATION',startedAt:new Date().toISOString(),sources:[]};
           for(const [id,url] of targets){
@@ -41,7 +38,7 @@ jobs:
             const body=Buffer.concat(parts);row.bytes=bytes;row.sha256=createHash('sha256').update(body).digest('hex');
             const text=body.toString('utf8');
             if(id.endsWith('_HTML')||id==='DOL_BULLETINS'){row.claimRows=[...text.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)].filter(m=>m[0].includes('series-obs')).slice(0,3).map(m=>m[0]);row.seriesSnippets=[...text.matchAll(/.{0,200}(?:series-meta-observation|observation-date|189,000|1,718,000|initial claims|updated at|Updated:|<form|<item>|<title>).{0,350}/gi)].slice(0,12).map(m=>m[0]);}
-            else if(id.startsWith('FRED_')||id==='IBIT'||id==='ETHA'){const lines=text.trim().split(/\r?\n/);row.lineCount=lines.length;row.firstLines=lines.slice(0,8);row.lastLines=lines.slice(-6);}
+            else if(id.startsWith('FRED_')||id==='IBIT'){const lines=text.trim().split(/\r?\n/);row.lineCount=lines.length;row.firstLines=lines.slice(0,8);row.lastLines=lines.slice(-6);}
             else if(r.ok){const j=JSON.parse(text),data=j.data||j.result;row.apiCode=j.code||j.error?.code||null;row.returnedAt=j.usOut||null;row.count=Array.isArray(data)?data.length:null;row.fieldNames=Array.isArray(data)&&data.length?Object.keys(data[0]):[];row.samples=Array.isArray(data)?data.slice(0,2):null;}
            }catch(e){row.error=e.message==='BODY_LIMIT'?'BODY_LIMIT':e.name==='SyntaxError'?'INVALID_JSON':'FETCH_FAILED';}
            row.finishedAt=new Date().toISOString();report.sources.push(row);
