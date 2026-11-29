@@ -63,9 +63,9 @@ export function scanMarketFrame(asset,timeframe,frame,now){
   const priceDelta=(high?rows[b].h-rows[a].h:rows[a].l-rows[b].l),rsiDelta=high?rsi[a]-rsi[b]:rsi[b]-rsi[a];
   const macdDelta=high?macd[a]-macd[b]:macd[b]-macd[a];
   if(a>=26&&priceDelta>=.1*atr&&macdDelta>=.05*atr)add(high?'MACD_BEARISH_DIVERGENCE':'MACD_BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'MACD12/26',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstValue:macd[a],secondValue:macd[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,atr,confirmationBars:2});
-  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priceDelta,atr,confirmationBars:2});
+  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,priceDelta,atr,confirmationBars:2});
  }
- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
+ return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,priorTrend,support,resistance,atr,volumeRatio,events};
 }
 export function marketPushAllowed(event, now, settings = {}) {
  const age = now - Date.parse(event.confirmedAt);
@@ -77,13 +77,36 @@ export function marketPushAllowed(event, now, settings = {}) {
  const extreme = event.kind === 'RANGE_VOLUME_SHOCK' || event.evidence.extreme === true;
  if (quiet && !(extreme && settings.allowNightExtreme === true)) return false;
  if (extreme) return true;
- if (event.timeframe === '15m') return false;
+ if (event.timeframe === '15m') {
+  return Boolean(event.evidence.externalLevels?.length) && event.evidence.volumeRatio >= 1.5 &&
+   (event.kind.endsWith('BREAKOUT') || event.kind === 'SWEEP' || event.kind === 'FAKEOUT' ||
+    (event.kind.endsWith('_WICK') && event.evidence.sweep));
+ }
  if (event.kind==='SWEEP'||event.kind==='FAKEOUT')return event.evidence.volumeRatio>=1.5;
  if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
  return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
 }
 export function scanMarket(snapshot,now){
  const frames=[];for(const [symbol,asset] of Object.entries(snapshot.assets||{}))for(const timeframe of Object.keys(TF))frames.push(scanMarketFrame(symbol.replace(/USDT$/,''),timeframe,asset.timeframes?.[timeframe],now));
+ // A higher-timeframe level must already have been observable at the start
+ // of the confirming candle. Never infer a higher-timeframe break from 15m.
+ for(const frame of frames){
+  for(const event of frame.events){
+   const evidence=event.evidence;
+   const breakout=event.kind.endsWith('BREAKOUT');
+   const side=(event.direction==='UP')===breakout?'resistance':'support';
+   evidence.externalLevels=[];
+   for(const higher of frames.filter(f=>f.asset===frame.asset && TF[f.timeframe]>TF[frame.timeframe] && !f.reason)){
+    if(Date.parse(higher.barAt)>Date.parse(event.barAt))continue;
+    const price=higher[side];
+    if(!Number.isFinite(evidence.boundary)||Math.abs(price-evidence.boundary)>.1*frame.atr)continue;
+    const bar= snapshot.assets[frame.asset+'USDT']?.timeframes?.[frame.timeframe]?.recentCandles?.find(c=>c.ts===event.barAt);
+    if(!bar || !(bar.l<=price && price<=bar.h))continue;
+    if(event.direction==='UP'?bar.c<=price:bar.c>=price)continue;
+    evidence.externalLevels.push({timeframe:higher.timeframe,side,price,priorTrend:higher.priorTrend});
+   }
+  }
+ }
  return {policy:SCANNER_POLICY,checkedAt:new Date(now).toISOString(),cadenceSeconds:60,continuous:true,frames,events:frames.flatMap(f=>f.events)};
 }
 export const EVENT_LABELS={SWEEP:'关键区扫荡收回',FAKEOUT:'假突破收回',MACD_BEARISH_DIVERGENCE:'顶背离（MACD）',MACD_BULLISH_DIVERGENCE:'底背离（MACD）',STRUCTURE_BREAKOUT:'结构突破',VOLUME_BREAKOUT:'放量突破',UPPER_WICK:'长上影线',LOWER_WICK:'长下影线',RANGE_VOLUME_SHOCK:'放量大幅波动',BEARISH_DIVERGENCE:'顶背离（RSI）',BULLISH_DIVERGENCE:'底背离（RSI）'};

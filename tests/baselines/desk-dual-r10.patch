@@ -1,5 +1,5 @@
 diff --git a/main-v188.js b/main-v188.js
-index 32feafc..e651bfe 100644
+index 32feafc..d6c593e 100644
 --- a/main-v188.js
 +++ b/main-v188.js
 @@ -79,7 +79,7 @@ function createDeskAiBridge() {
@@ -152,16 +152,17 @@ index 32feafc..e651bfe 100644
   // Wilder RSI calculated from the same closed candles. Pivot becomes observable
   // only after two right-hand bars close; no lookahead or intrabar repainting.
   const rsi=Array(rows.length).fill(null);let gain=0,loss=0;
-@@ -8281,17 +8388,34 @@ function scanMarketFrame(asset,timeframe,frame,now){
+@@ -8281,17 +8388,57 @@ function scanMarketFrame(asset,timeframe,frame,now){
    const b=pivots.at(-1),a=pivots.at(-2);
    if(b!==rows.length-3||a===undefined||b-a<3)continue;
    const priceDelta=(high?rows[b].h-rows[a].h:rows[a].l-rows[b].l),rsiDelta=high?rsi[a]-rsi[b]:rsi[b]-rsi[a];
+-  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priceDelta,atr,confirmationBars:2});
 +  const macdDelta=high?macd[a]-macd[b]:macd[b]-macd[a];
 +  if(a>=26&&priceDelta>=.1*atr&&macdDelta>=.05*atr)add(high?'MACD_BEARISH_DIVERGENCE':'MACD_BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'MACD12/26',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstValue:macd[a],secondValue:macd[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,atr,confirmationBars:2});
-   if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priceDelta,atr,confirmationBars:2});
-  }
-  return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
- }
++  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,priceDelta,atr,confirmationBars:2});
++ }
++ return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,priorTrend,support,resistance,atr,volumeRatio,events};
++}
 +function marketPushAllowed(event, now, settings = {}) {
 + const age = now - Date.parse(event.confirmedAt);
 + if (!['ZEC','BTC'].includes(event.asset) || !(age >= 0 && age <= 300000)) return false;
@@ -172,13 +173,37 @@ index 32feafc..e651bfe 100644
 + const extreme = event.kind === 'RANGE_VOLUME_SHOCK' || event.evidence.extreme === true;
 + if (quiet && !(extreme && settings.allowNightExtreme === true)) return false;
 + if (extreme) return true;
-+ if (event.timeframe === '15m') return false;
++ if (event.timeframe === '15m') {
++  return Boolean(event.evidence.externalLevels?.length) && event.evidence.volumeRatio >= 1.5 &&
++   (event.kind.endsWith('BREAKOUT') || event.kind === 'SWEEP' || event.kind === 'FAKEOUT' ||
++    (event.kind.endsWith('_WICK') && event.evidence.sweep));
+  }
+- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
 + if (event.kind==='SWEEP'||event.kind==='FAKEOUT')return event.evidence.volumeRatio>=1.5;
 + if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
 + return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
-+}
+ }
  function scanMarket(snapshot,now){
   const frames=[];for(const [symbol,asset] of Object.entries(snapshot.assets||{}))for(const timeframe of Object.keys(TF))frames.push(scanMarketFrame(symbol.replace(/USDT$/,''),timeframe,asset.timeframes?.[timeframe],now));
++ // A higher-timeframe level must already have been observable at the start
++ // of the confirming candle. Never infer a higher-timeframe break from 15m.
++ for(const frame of frames){
++  for(const event of frame.events){
++   const evidence=event.evidence;
++   const breakout=event.kind.endsWith('BREAKOUT');
++   const side=(event.direction==='UP')===breakout?'resistance':'support';
++   evidence.externalLevels=[];
++   for(const higher of frames.filter(f=>f.asset===frame.asset && TF[f.timeframe]>TF[frame.timeframe] && !f.reason)){
++    if(Date.parse(higher.barAt)>Date.parse(event.barAt))continue;
++    const price=higher[side];
++    if(!Number.isFinite(evidence.boundary)||Math.abs(price-evidence.boundary)>.1*frame.atr)continue;
++    const bar= snapshot.assets[frame.asset+'USDT']?.timeframes?.[frame.timeframe]?.recentCandles?.find(c=>c.ts===event.barAt);
++    if(!bar || !(bar.l<=price && price<=bar.h))continue;
++    if(event.direction==='UP'?bar.c<=price:bar.c>=price)continue;
++    evidence.externalLevels.push({timeframe:higher.timeframe,side,price,priorTrend:higher.priorTrend});
++   }
++  }
++ }
   return {policy:SCANNER_POLICY,checkedAt:new Date(now).toISOString(),cadenceSeconds:60,continuous:true,frames,events:frames.flatMap(f=>f.events)};
  }
 -const EVENT_LABELS={STRUCTURE_BREAKOUT:'结构突破',VOLUME_BREAKOUT:'放量突破',UPPER_WICK:'长上影线',LOWER_WICK:'长下影线',RANGE_VOLUME_SHOCK:'放量大幅波动',BEARISH_DIVERGENCE:'顶背离（RSI）',BULLISH_DIVERGENCE:'底背离（RSI）'};
@@ -189,7 +214,7 @@ index 32feafc..e651bfe 100644
  })();
  
  const DESK_AUTOMATION_KEY='desk:v2:automation';
-@@ -8301,9 +8425,9 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
+@@ -8301,9 +8448,9 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
  function deskSerial(owner,fn){const work=(owner.deskLifecycleWork||Promise.resolve()).catch(()=>{}).then(fn);owner.deskLifecycleWork=work;return work.finally(()=>{if(owner.deskLifecycleWork===work)owner.deskLifecycleWork=null;});}
  async function deskSettings(owner){return await owner.ctx.storage.get(DESK_AUTOMATION_KEY)||{enabled:true,policy:AlphaDeskAutonomy.POLICY,enabledBy:'OWNER_REQUEST',createdAt:new Date().toISOString()};}
  function deskTechnicalAlert(row){return /^(DATA|RECOVER|VOLATILITY|GAP):/.test(row.id)||['聚流｜行情数据异常','聚流｜数据恢复','聚流｜波动提醒基线缺失','聚流｜计划跟踪出现数据空档'].includes(row.title);}
@@ -201,7 +226,7 @@ index 32feafc..e651bfe 100644
   if(deskTechnicalAlert(row))return;
   const pending=rows.filter(r=>!['ACCEPTED','SUPPRESSED'].includes(r.status));
   if(pending.length>=100)throw Error('DESK_ALERT_QUEUE_FULL');
-@@ -8318,7 +8442,7 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+@@ -8318,7 +8465,7 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   const current=cache.get(key);
   if(current?.lastStart===lastStart&&(current.rows.length||now-current.checkedAt<60000))return current.rows;
   const valid=rows=>{
@@ -210,7 +235,7 @@ index 32feafc..e651bfe 100644
    if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
    return closed.every((c,i)=>c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)
     &&Number.isFinite(c.volumeBase??c.volumeContracts)&&(c.volumeBase??c.volumeContracts)>=0
-@@ -8329,11 +8453,63 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+@@ -8329,11 +8476,63 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   let source=record?.source;
   for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
    if(rows.length||!recover)break;
@@ -275,7 +300,7 @@ index 32feafc..e651bfe 100644
  async function recordDeskMarketScan(owner,snapshot){
   if(!owner.ctx.storage?.transaction)return;
   const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
-@@ -8348,27 +8524,114 @@ async function recordDeskMarketScan(owner,snapshot){
+@@ -8348,27 +8547,114 @@ async function recordDeskMarketScan(owner,snapshot){
      if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
     }
     const envelope=await storage.get(structureRecordKey(symbol,tf)),record=envelope?.value;
@@ -316,7 +341,7 @@ index 32feafc..e651bfe 100644
 +  for(const [key,group] of groups){
 +   const events=group.events.sort((a,b)=>Date.parse(b.confirmedAt)-Date.parse(a.confirmedAt)),first=events[0];
 +   const title='聚流｜'+first.asset+' '+[...new Set(events.map(e=>e.timeframe))].join('/')+' '+[...new Set(events.map(e=>e.evidence.classification??AlphaDeskMarket.EVENT_LABELS[e.kind]))].join('/');
-+   const lines=events.map(e=>[e.direction==='UP'?'向上':'向下','周期 '+e.timeframe,e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+(e.evidence.volumeRatio?.toFixed(2)??'缺失'),'原结构 '+(e.evidence.priorTrend??'待确认'),'来源 '+(e.source??'单一行情源'),'下一步观察关键位回测与成交方向'].join(' · '));
++   const lines=events.map(e=>[e.direction==='UP'?'向上':'向下','周期 '+e.timeframe,e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+(e.evidence.volumeRatio?.toFixed(2)??'缺失'),'原结构 '+(e.evidence.priorTrend??'待确认'),'大周期关联 '+(e.evidence.externalLevels?.map(l=>l.timeframe+' '+(l.side==='support'?'支撑':'阻力')+' '+l.price).join('/')||'无已核验的更高周期位置'),'来源 '+(e.source??'单一行情源'),'下一步观察关键位回测与成交方向'].join(' · '));
 +   const related=report.personalIntraday.filter(r=>r.asset===first.asset&&r.stage>0&&r.direction===(first.direction==='UP'?'LONG':'SHORT')).map(r=>r.id);
 +   lines.push('同期同向策略 '+(related.join('/')||'无'));
 +   await deskQueueAlert(tx,'MARKET:'+key+':'+first.confirmedAt,title,lines.join('\n'),{events});
@@ -396,7 +421,7 @@ index 32feafc..e651bfe 100644
    const rows=await storage.get(DESK_ALERT_KEY)||[];
    for(const row of rows.filter(r=>!['ACCEPTED','SUPPRESSED'].includes(r.status)&&r.nextAt<=Date.now()).slice(0,2)){
     let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
-@@ -8385,11 +8648,12 @@ async function deskLedgerStatistics(owner){
+@@ -8385,11 +8671,12 @@ async function deskLedgerStatistics(owner){
   for(let page=0;page<100;page++){
    const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
    const entries=[...batch.entries()];
@@ -411,7 +436,7 @@ index 32feafc..e651bfe 100644
    superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
   if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
   return value;
-@@ -8405,9 +8669,51 @@ async function deskOperations(owner){
+@@ -8405,9 +8692,51 @@ async function deskOperations(owner){
    tapes:[...tapes.entries()].filter(([key])=>ASSETS[key.split(':')[3]+'USDT']).map(([key,value])=>{const {ids,...safe}=value;return {asset:key.split(':')[3],venue:key.split(':')[4],...safe};}),
    analysisMode:'DETERMINISTIC_RULES',customGptInvoked:false,llmConfigured:false,liquidationMap:{available:false,reason:'需要授权的模型热图接口；深度挂单不是清算地图'}};
  }
