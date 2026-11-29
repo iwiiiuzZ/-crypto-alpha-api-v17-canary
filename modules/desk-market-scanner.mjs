@@ -17,8 +17,9 @@ export function scanMarketFrame(asset,timeframe,frame,now){
  const add=(kind,direction,evidence)=>events.push({id:[SCANNER_POLICY,asset,timeframe,kind,last.ts].join(':'),asset,timeframe,kind,direction,source:last.source??frame.source??null,barAt:last.ts,confirmedAt:new Date(Date.parse(last.ts)+ms).toISOString(),observedAt:new Date(now).toISOString(),price:last.c,evidence,scope:'MARKET_OBSERVATION',executionPermission:false});
  for(const [direction,boundary,hit] of [['UP',resistance,last.c>resistance+.1*atr&&previous.c<=resistance],['DOWN',support,last.c<support-.1*atr&&previous.c>=support]])if(hit)add(volumeRatio>=2?'VOLUME_BREAKOUT':'STRUCTURE_BREAKOUT',direction,{boundary,atr,volumeRatio,lookbackBars:20});
  const range=last.h-last.l,body=Math.abs(last.c-last.o),upper=last.h-Math.max(last.o,last.c),lower=Math.min(last.o,last.c)-last.l;
- if(range>=atr&&upper>=Math.max(body*2,range*.6))add('UPPER_WICK','DOWN',{wick:upper,range,atr,volumeRatio});
- if(range>=atr&&lower>=Math.max(body*2,range*.6))add('LOWER_WICK','UP',{wick:lower,range,atr,volumeRatio});
+ if(range>=1.2*atr&&upper>=Math.max(body*2.5,range*.6))add('UPPER_WICK','DOWN',{wick:upper,range,atr,volumeRatio,boundary:resistance,sweep:last.h>=resistance&&last.c<resistance});
+ if(range>=1.2*atr&&lower>=Math.max(body*2.5,range*.6))add('LOWER_WICK','UP',{wick:lower,range,atr,volumeRatio,boundary:support,sweep:last.l<=support&&last.c>support});
+ if(range>=2.5*atr&&volumeRatio>=2&&events.some(e=>e.kind.includes('BREAKOUT')))events.find(e=>e.kind.includes('BREAKOUT')).evidence.extreme=true;
  if(range>=2.5*atr&&volumeRatio>=2&&!events.some(e=>e.kind.includes('BREAKOUT')))add('RANGE_VOLUME_SHOCK',last.c>=last.o?'UP':'DOWN',{range,atr,volumeRatio});
  // Wilder RSI calculated from the same closed candles. Pivot becomes observable
  // only after two right-hand bars close; no lookahead or intrabar repainting.
@@ -32,6 +33,20 @@ export function scanMarketFrame(asset,timeframe,frame,now){
   if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priceDelta,atr,confirmationBars:2});
  }
  return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
+}
+export function marketPushAllowed(event, now, settings = {}) {
+ const age = now - Date.parse(event.confirmedAt);
+ if (!['ZEC','BTC'].includes(event.asset) || !(age >= 0 && age <= 300000)) return false;
+ const local = new Date(now + 8 * 3600000);
+ const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
+ const start = settings.sleepStartMinute ?? 1410, end = settings.sleepEndMinute ?? 480;
+ const quiet = start > end ? minute >= start || minute < end : minute >= start && minute < end;
+ const extreme = event.kind === 'RANGE_VOLUME_SHOCK' || event.evidence.extreme === true;
+ if (quiet && !(extreme && settings.allowNightExtreme === true)) return false;
+ if (extreme) return true;
+ if (event.timeframe === '15m') return false;
+ if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
+ return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
 }
 export function scanMarket(snapshot,now){
  const frames=[];for(const [symbol,asset] of Object.entries(snapshot.assets||{}))for(const timeframe of Object.keys(TF))frames.push(scanMarketFrame(symbol.replace(/USDT$/,''),timeframe,asset.timeframes?.[timeframe],now));

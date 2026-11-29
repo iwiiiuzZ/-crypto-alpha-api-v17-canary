@@ -8249,6 +8249,58 @@ function buildDeskOpportunityScan(asset,btc) {
   return {...audit,models:audit.models.map(model=>model.submodel===range.submodel?reviewed:model)};
 }
 
+const AlphaIntraday = (() => {
+// A closed-bar setup can be reported without conferring execution permission.
+const quarter = 900000;
+const mean = values => values.reduce((sum,value)=>sum+value,0)/values.length;
+const high = bars => Math.max(...bars.map(bar=>bar.h));
+const low = bars => Math.min(...bars.map(bar=>bar.l));
+const models = ['DT01','DT02','DT03','DT04','DT05'];
+const closures = new Set(('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24').split(' '));
+const ny = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function intradaySession(now){
+ const date=new Date(now+28800000),minute=date.getUTCHours()*60+date.getUTCMinutes();
+ if(minute>=1290 && minute<1380)return 'ENTRY';
+ if(minute>=1380 && minute<1410)return 'MANAGE';
+ return minute===1410?'CLOSE':'MONITOR';
+}
+function validBars(frame,ms,now){
+ const rows=frame?.recentCandles?.filter(r=>r.confirmed===true && Date.parse(r.ts)+ms<=now)??[];
+ if(frame?.status!=='ok'||frame?.quality?.passed!==true||frame?.dataFreshness?.state==='stale-on-error'||Date.parse(rows.at(-1)?.ts)!==Math.floor(now/ms)*ms-ms)return [];
+ return rows.every((r,i)=>[r.o,r.c,r.h,r.l,r.volume].every(Number.isFinite)&&r.l>0&&r.volume>=0&&r.l<=Math.min(r.o,r.c)&&r.h>=Math.max(r.o,r.c)&&(!i||Date.parse(r.ts)-Date.parse(rows[i-1].ts)===ms))?rows:[];
+}
+function trend(rows){
+ if(rows.length<12)return 0;
+ const prior=rows.slice(-12,-6),recent=rows.slice(-6);
+ return high(recent)>high(prior)&&low(recent)>low(prior)?1:high(recent)<high(prior)&&low(recent)<low(prior)?-1:0;
+}
+function compression(rows){
+ if(rows.length<119)return false;
+ const tr=rows.map((r,i)=>Math.max(r.h-r.l,Math.abs(r.h-(rows[i-1]?.c??r.o)),Math.abs(r.l-(rows[i-1]?.c??r.o))));
+ const atr=tr.map((_,i)=>i>=13?mean(tr.slice(i-13,i+1)):null);
+ const widths=rows.slice(19).map((_,i)=>{const closes=rows.slice(i,i+20).map(r=>r.c),m=mean(closes);return 4*Math.sqrt(mean(closes.map(c=>(c-m)**2)))/m;});
+ const rank=[...widths.slice(-101,-1)].sort((a,b)=>a-b);
+ return atr.at(-1)<.75*mean(atr.slice(-51,-1)) && widths.at(-1)<=rank[Math.floor((rank.length-1)*.2)] && high(rows.slice(-6))-low(rows.slice(-6))<high(rows.slice(-12,-6))-low(rows.slice(-12,-6));
+}
+function intradaySetups(asset,frames,now){
+ const session=intradaySession(now),bars=validBars(frames['15m'],quarter,now),hour=validBars(frames['1h'],4*quarter,now),four=validBars(frames['4h'],16*quarter,now);
+ const side=trend(hour),aligned=side!==0&&trend(four)===side;
+ const wait=(id,reason)=>({asset,id,session,reason,executionPermission:false});
+ if(!aligned||bars.length<23)return models.map(id=>wait(id,'等待完整收盘数据及同向4H/1H结构'));
+ const mirror=r=>side===1?r:{...r,o:-r.o,c:-r.c,h:-r.l,l:-r.h};
+ const rows=bars.map(mirror),last=rows.at(-1),trigger=rows.at(-2),before=rows.slice(0,-2),levels=before.slice(-20),boundary=high(levels),floor=low(levels);
+ const volume=mean(levels.map(r=>r.volume)),ratio=volume>0?trigger.volume/volume:0;
+ const retest=level=>trigger.o<=level&&trigger.c>level&&last.l<=level&&last.c>level;
+ const openingDate=ny.format(now).slice(0,10),weekday=new Date(openingDate+'T12:00:00Z').getUTCDay();
+ const opening=before.find(r=>ny.format(Date.parse(r.ts))===openingDate+' 09:30');
+ const inCalendar=/^202[67]-/.test(openingDate)&&weekday>0&&weekday<6&&!closures.has(openingDate);
+ const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
+ const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
+ const matches=[pullback,ratio>=1.5&&retest(boundary),compression(before)&&ratio>=1.8&&retest(high(before.slice(-6))),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
+ return models.map((id,i)=>({...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(Date.parse(last.ts)+quarter).toISOString()}));
+}
+return {intradaySetups};
+})();
 const AlphaDeskMarket = (() => {
 // Closed-bar market events. These are observations, not trade permission.
 const SCANNER_POLICY='closed-market-events-v1';
@@ -8269,8 +8321,9 @@ function scanMarketFrame(asset,timeframe,frame,now){
  const add=(kind,direction,evidence)=>events.push({id:[SCANNER_POLICY,asset,timeframe,kind,last.ts].join(':'),asset,timeframe,kind,direction,source:last.source??frame.source??null,barAt:last.ts,confirmedAt:new Date(Date.parse(last.ts)+ms).toISOString(),observedAt:new Date(now).toISOString(),price:last.c,evidence,scope:'MARKET_OBSERVATION',executionPermission:false});
  for(const [direction,boundary,hit] of [['UP',resistance,last.c>resistance+.1*atr&&previous.c<=resistance],['DOWN',support,last.c<support-.1*atr&&previous.c>=support]])if(hit)add(volumeRatio>=2?'VOLUME_BREAKOUT':'STRUCTURE_BREAKOUT',direction,{boundary,atr,volumeRatio,lookbackBars:20});
  const range=last.h-last.l,body=Math.abs(last.c-last.o),upper=last.h-Math.max(last.o,last.c),lower=Math.min(last.o,last.c)-last.l;
- if(range>=atr&&upper>=Math.max(body*2,range*.6))add('UPPER_WICK','DOWN',{wick:upper,range,atr,volumeRatio});
- if(range>=atr&&lower>=Math.max(body*2,range*.6))add('LOWER_WICK','UP',{wick:lower,range,atr,volumeRatio});
+ if(range>=1.2*atr&&upper>=Math.max(body*2.5,range*.6))add('UPPER_WICK','DOWN',{wick:upper,range,atr,volumeRatio,boundary:resistance,sweep:last.h>=resistance&&last.c<resistance});
+ if(range>=1.2*atr&&lower>=Math.max(body*2.5,range*.6))add('LOWER_WICK','UP',{wick:lower,range,atr,volumeRatio,boundary:support,sweep:last.l<=support&&last.c>support});
+ if(range>=2.5*atr&&volumeRatio>=2&&events.some(e=>e.kind.includes('BREAKOUT')))events.find(e=>e.kind.includes('BREAKOUT')).evidence.extreme=true;
  if(range>=2.5*atr&&volumeRatio>=2&&!events.some(e=>e.kind.includes('BREAKOUT')))add('RANGE_VOLUME_SHOCK',last.c>=last.o?'UP':'DOWN',{range,atr,volumeRatio});
  // Wilder RSI calculated from the same closed candles. Pivot becomes observable
  // only after two right-hand bars close; no lookahead or intrabar repainting.
@@ -8285,13 +8338,27 @@ function scanMarketFrame(asset,timeframe,frame,now){
  }
  return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
 }
+function marketPushAllowed(event, now, settings = {}) {
+ const age = now - Date.parse(event.confirmedAt);
+ if (!['ZEC','BTC'].includes(event.asset) || !(age >= 0 && age <= 300000)) return false;
+ const local = new Date(now + 8 * 3600000);
+ const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
+ const start = settings.sleepStartMinute ?? 1410, end = settings.sleepEndMinute ?? 480;
+ const quiet = start > end ? minute >= start || minute < end : minute >= start && minute < end;
+ const extreme = event.kind === 'RANGE_VOLUME_SHOCK' || event.evidence.extreme === true;
+ if (quiet && !(extreme && settings.allowNightExtreme === true)) return false;
+ if (extreme) return true;
+ if (event.timeframe === '15m') return false;
+ if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
+ return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
+}
 function scanMarket(snapshot,now){
  const frames=[];for(const [symbol,asset] of Object.entries(snapshot.assets||{}))for(const timeframe of Object.keys(TF))frames.push(scanMarketFrame(symbol.replace(/USDT$/,''),timeframe,asset.timeframes?.[timeframe],now));
  return {policy:SCANNER_POLICY,checkedAt:new Date(now).toISOString(),cadenceSeconds:60,continuous:true,frames,events:frames.flatMap(f=>f.events)};
 }
 const EVENT_LABELS={STRUCTURE_BREAKOUT:'结构突破',VOLUME_BREAKOUT:'放量突破',UPPER_WICK:'长上影线',LOWER_WICK:'长下影线',RANGE_VOLUME_SHOCK:'放量大幅波动',BEARISH_DIVERGENCE:'顶背离（RSI）',BULLISH_DIVERGENCE:'底背离（RSI）'};
 
-return {scanMarket,scanMarketFrame,EVENT_LABELS,SCANNER_POLICY};
+return {scanMarket,scanMarketFrame,marketPushAllowed,EVENT_LABELS,SCANNER_POLICY};
 })();
 
 const DESK_AUTOMATION_KEY='desk:v2:automation';
@@ -8318,7 +8385,7 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
  const current=cache.get(key);
  if(current?.lastStart===lastStart&&(current.rows.length||now-current.checkedAt<60000))return current.rows;
  const valid=rows=>{
-  const closed=plainCandles(rows).filter(c=>c.confirmed&&Date.parse(c.ts)<=lastStart).slice(-80);
+  const closed=plainCandles(rows).filter(c=>c.confirmed&&Date.parse(c.ts)<=lastStart).slice(-145);
   if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
   return closed.every((c,i)=>c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)
    &&Number.isFinite(c.volumeBase??c.volumeContracts)&&(c.volumeBase??c.volumeContracts)>=0
@@ -8329,7 +8396,7 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
  let source=record?.source;
  for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
   if(rows.length||!recover)break;
-  try{rows=valid(await read(instrument,timeframe,82));source=venue;}catch{}
+  try{rows=valid(await read(instrument,timeframe,150));source=venue;}catch{}
  }
  const candles=rows.map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:c.volumeBase??c.volumeContracts,confirmed:true,source}));
  if(candles.length||recover)cache.set(key,{lastStart,checkedAt:now,rows:candles});return candles;
@@ -8348,20 +8415,21 @@ async function recordDeskMarketScan(owner,snapshot){
     if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
    }
    const envelope=await storage.get(structureRecordKey(symbol,tf)),record=envelope?.value;
-   if(record&&structureRecordUsable(record,tf,now))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-80).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
+   if(record&&structureRecordUsable(record,tf,now))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-145).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
   }));assets[symbol]={timeframes};
  }));
  const report=AlphaDeskMarket.scanMarket({assets},now);
+ report.personalIntraday=Object.entries(assets).flatMap(([symbol,asset])=>AlphaIntraday.intradaySetups(symbol.replace(/USDT$/,''),asset.timeframes,now));
  await storage.transaction(async tx=>{
   const previous=await tx.get('desk:v2:market-scanner')||{cursors:{},events:[]};const cursors={...previous.cursors},fresh=[];
   for(const frame of report.frames){
    if(frame.reason)continue;const key=frame.asset+':'+frame.timeframe;
    if(cursors[key]&&Date.parse(cursors[key])>=Date.parse(frame.barAt))continue;
    cursors[key]=frame.barAt;fresh.push(...frame.events);
-   const events=frame.events.filter(e=>now-Date.parse(e.confirmedAt)<=300000);
+   const events=frame.events.filter(e=>AlphaDeskMarket.marketPushAllowed(e,now,settings));
    if(settings.enabled&&events.length)await deskQueueAlert(tx,'MARKET:'+key+':'+frame.barAt,
     '聚流｜'+frame.asset+' '+frame.timeframe+' '+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join(' / '),
-    '收盘确认价 '+events[0].price+'；'+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join('、')+'。依据同源已收盘K线；这是市场观察，不是开仓指令。');
+    events.map(e=>[e.direction==='UP'?'向上':'向下',e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+e.evidence.volumeRatio?.toFixed(2),'来源 '+(e.source??'单一行情源'),'下一步观察回测能否守住关键位；其他周期影响与日内策略关联待核验。'].join(' · ')).join('\n'));
   }
   await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
  });
