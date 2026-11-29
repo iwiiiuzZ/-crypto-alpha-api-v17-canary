@@ -3,7 +3,7 @@
   "apiVersion": "7.6.0",
   "stateOwnerContract": "owner-local-dispatch-v1",
   "entry": "main-v188.js",
-  "sourceGitBlobSha": "d6c593e02a5adfd3d92a88b8b40343323ef52591",
+  "sourceGitBlobSha": "598f6608bb4d8fdcb65bc0179b4ed6c4258e5595",
   "priorLiveBuild": "crypto-alpha-worker-v27.6.3-desk-dual-r9",
   "status": "CANDIDATE_NOT_DEPLOYED",
   "collectorRef": "main",

@@ -13,6 +13,10 @@ const { deskAnalysis, deskNetRR, expectedClosedAt } = {
   ...AlphaDeskDecision,
   expectedClosedAt: (time, duration) => Math.floor((time - 30000) / duration) * duration - duration,
 };
+// Pin the wall clock to the entry session for this isolated Worker process.
+const wallClock=Date.now.bind(Date);
+const offset=Date.parse('2026-11-23T13:50:00Z')-wallClock();
+Date.now=()=>wallClock()+offset;
 const now = Date.now();
 const iso = time => new Date(time).toISOString();
 const closedBarAt = iso(expectedClosedAt(now, 900000));

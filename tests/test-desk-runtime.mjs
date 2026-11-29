@@ -5,6 +5,7 @@ const f=fixture(),at=n=>new Date(n).toISOString();
 const state=new Map();
 const storage={get:async k=>structuredClone(state.get(k)),put:async(k,v)=>state.set(k,structuredClone(v)),transaction:async fn=>fn(storage),list:async({prefix,reverse=false,limit=100,end})=>new Map([...state].filter(([k])=>k.startsWith(prefix)&&(!end||k<end)).sort(([a],[b])=>reverse?b.localeCompare(a):a.localeCompare(b)).slice(0,limit))};
 const owner={ctx:{storage},env:{}};
+f.advance(Date.parse('2026-10-02T13:45:00Z')-f.now());
 const now=f.now();
 const quote=(price=100)=>({status:'ok',source:'OKX_USDT_PERPETUAL',priceType:'LAST_TRADE_PLUS_REAL_BOOK',last:price,bid:price-.01,ask:price,lastTradeTimestamp:at(f.now()),bookTimestamp:at(f.now()),exchangeTimestamp:at(f.now())});
 let price=100,pushes=0,fail=true;
@@ -168,3 +169,30 @@ for(const value of [100,102,103]){
 }
 assert.equal(state.get('desk:v2:alerts').filter(row=>row.id.startsWith('PRICE:')).length,1);
 console.log('PASS authenticated preference validation and one-shot independent OKX crossing');
+
+const gate=runInContext('deskAlertSuppression',f.c);
+const open=Date.parse('2026-11-29T13:30:00Z'), cutoff=open+90*60000;
+const opportunity={id:'PLAN:BTC',delivery:{eventAt:at(open),expiresAt:at(cutoff+60000)}};
+for(const id of ['PLAN:BTC','NEAR:ZEC']){
+ const msg={...opportunity,id};
+ assert.equal(gate(msg,cutoff-1,{},null),null);
+ assert.ok(gate(msg,cutoff,{},null));
+ assert.ok(gate({...msg,delivery:{...msg.delivery,eventAt:at(open-1)}},open,{},null));
+ assert.ok(gate({id},open,{},null));
+}
+const dt={id:'DT:B:3',delivery:{key:'B',stage:3,tradeAt:at(open),bookAt:at(open),expiresAt:at(cutoff)}};
+const marketState={personalActive:{B:{stage:3,quote:{tradeAt:at(open),bookAt:at(open)}}}};
+assert.equal(gate(dt,open+10000,{},marketState),null);
+for(const t of [undefined,at(open-1),at(open+11000)]){
+ assert.ok(gate({...dt,delivery:{...dt.delivery,tradeAt:t}},open+10000,{},marketState));
+}
+assert.ok(gate(dt,open,{}, {personalActive:{B:{stage:3,quote:{bookAt:at(open)}}}}));
+// A provider call that crosses 23:00 must not release the next queued plan.
+f.advance(cutoff-100-f.now());
+let delayedSends=0;
+f.c.delayedPush=async()=>{delayedSends++;f.advance(150);return {sent:true};};
+runInContext('sendBark=delayedPush',f.c);
+state.set('desk:v2:alerts',['first','second'].map(id=>({...opportunity,id:'PLAN:'+id,status:'PENDING',attempts:0,nextAt:0})));
+await api.flush(owner);
+assert.equal(delayedSends,1);
+assert.deepEqual(state.get('desk:v2:alerts').map(row=>row.status),['ACCEPTED','SUPPRESSED']);

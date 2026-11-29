@@ -17,3 +17,115 @@ for(const asset of ['BTC','ZEC']){
  assert.equal(marketPushAllowed({...event,timeframe:'4h',confirmedAt:new Date(night).toISOString()},night),false);
 }
 console.log('PASS intraday schedule, two-asset coverage, stale-event rejection, quiet hours and market escalation');
+
+// Each model receives its own closed price sequence. A price setup still needs
+// the live funding, tape and book review before it can reach the third stage.
+const t=Date.parse('2026-07-07T14:15:00Z');
+const makeFrame=(interval,count,bar)=>{
+ const end=Math.floor(t/interval)*interval;
+ return {status:'ok',quality:{passed:true},recentCandles:Array.from({length:count},(_,i)=>({
+  ts:new Date(end-(count-i)*interval).toISOString(),confirmed:true,volume:100,...bar(i)
+ }))};
+};
+function priceFixture(model,short){
+ const trend=i=>({o:80+i*.2,c:81+i*.2,h:82+i*.2,l:79+i*.2});
+ const hourly=makeFrame(3600000,100,trend);
+ hourly.recentCandles[50].h=135; // An overhead pivot known before the setup.
+ const four=makeFrame(14400000,60,trend);
+ const fifteen=makeFrame(900000,145,i=>{
+  if(model==='DT03'){
+   const width=i>=131?.2:2;
+   const amplitude=i>=131?.01:1;
+   const c=100+(i%2?amplitude:-amplitude);
+   return {o:c,c,h:100+width,l:100-width};
+  }
+  return {o:100,c:100,h:101,l:99};
+ });
+ const bars=fifteen.recentCandles,trigger=bars.at(-2),last=bars.at(-1);
+ if(model==='DT01'){
+  const anchor=Math.max(...hourly.recentCandles.filter(r=>Date.parse(r.ts)+3600000<=Date.parse(trigger.ts)).slice(-6).map(r=>r.h));
+  Object.assign(trigger,{o:anchor,c:anchor,h:anchor+.2,l:anchor-.3,volume:50});
+  Object.assign(last,{o:anchor,c:anchor+.5,h:anchor+.7,l:anchor-.2,volume:180});
+ }else if(model==='DT04'){
+  Object.assign(trigger,{o:100,c:100,h:101,l:98,volume:160});
+  Object.assign(last,{o:100,c:102,h:103,l:99.9});
+ }else{
+  const level=model==='DT03'?100.2:101;
+  Object.assign(trigger,{o:level-.2,c:level+.5,h:level+.7,l:level-.3,volume:200});
+  Object.assign(last,{o:level+.4,c:level+.2,h:level+.8,l:level-.1});
+ }
+ const frames={'15m':fifteen,'1h':hourly,'4h':four};
+ if(short)for(const frame of Object.values(frames))for(const r of frame.recentCandles){
+  Object.assign(r,{o:200-r.o,h:200-r.l,l:200-r.h,c:200-r.c});
+ }
+ return frames;
+}
+for(const model of ['DT01','DT02','DT03','DT04','DT05']){
+ for(const [symbol,short] of [['BTC',false],['BTC',true],['ZEC',false],['ZEC',true]]){
+  const frames=priceFixture(model,short);
+  const run=(clock=t)=>intradaySetups(symbol,frames,clock).find(r=>r.id===model);
+  const row=run();
+  assert.ok(row.eventKey,symbol+' '+model+' '+short+' '+row.reason);
+  assert.equal(row.direction,short?'SHORT':'LONG');
+  assert.equal(row.executionPermission,false);
+  assert.ok(row.entryHigh>=row.entryLow);
+  assert.ok(short?row.target<row.entryLow&&row.stop>row.entryHigh:row.target>row.entryHigh&&row.stop<row.entryLow);
+  assert.ok(Date.parse(row.expiresAt)>t);
+  assert.equal(run(t+900000).eventKey,undefined); // missed close
+  frames['15m'].recentCandles.at(-1).confirmed=false;
+  assert.equal(run().eventKey,undefined);
+ }
+}
+console.log('PASS five closed price setups in both directions on BTC/ZEC, structure stops, targets, missed and unconfirmed bars');
+for(const model of ['DT01','DT02','DT03','DT04','DT05']){
+ const frames=priceFixture(model,false);
+ const bars=frames['15m'].recentCandles;
+ if(model==='DT04')bars.at(-2).l=99; // no sweep below the prior lows
+ else if(model==='DT01')bars.at(-1).volume=50; // no resumption volume
+ else bars.at(-2).volume=120; // below breakout threshold
+ assert.equal(intradaySetups('BTC',frames,t).find(r=>r.id===model).eventKey,undefined);
+}
+for(const date of ['2026-07-03','2026-07-04','2026-07-05']){
+ const frames=priceFixture('DT05',false),clock=Date.parse(date+'T14:15:00Z');
+ for(const [period,frame] of Object.entries(frames)){
+  const ms={'4h':14400000,'1h':3600000,'15m':900000}[period];
+  const end=Math.floor(clock/ms)*ms;
+  frame.recentCandles.forEach((bar,i)=>bar.ts=new Date(end-(frame.recentCandles.length-i)*ms).toISOString());
+ }
+ assert.equal(intradaySetups('BTC',frames,clock).find(r=>r.id==='DT05').eventKey,undefined);
+}
+
+const {fixture}=await import('./v24-fixtures.mjs');
+const {runInContext}=await import('node:vm');
+const review=runInContext('reviewPersonalSetup',fixture().c);
+const timestamp=new Date(t).toISOString();
+const start=t-900000;
+for(const symbol of ['BTC','ZEC'])for(const short of [false,true]){
+ const flow=short?{buy:10,sell:30}:{buy:30,sell:10};
+ const tape={status:'sampled',checkedAt:timestamp,buckets:Array.from({length:15},(_,i)=>({at:start+i*60000,...flow}))};
+ for(const id of ['DT01','DT02','DT03','DT04','DT05']){
+  const row=intradaySetups(symbol,priceFixture(id,short),t).find(r=>r.id===id);
+  const entry=(row.entryLow+row.entryHigh)/2;
+  const data={ticker:{status:'ok',source:'OKX_USDT_PERPETUAL',last:entry,bid:entry-.001,ask:entry+.001,exchangeTimestamp:timestamp,lastTradeTimestamp:timestamp,bookTimestamp:timestamp},
+   crossVenueLiquidity:{checkedAt:timestamp,arrivalRecheck:{passed:true},venues:['OKX','BYBIT'].map(venue=>({venue,status:'ok',tradeAgeSeconds:1,flow:{buyUsdt:flow.buy,sellUsdt:flow.sell}}))},
+   derivatives:{funding:{status:'ok',ratePct:.01}},
+   capitalFlow:{periods:{'15m':{status:'ok',startAt:new Date(start).toISOString(),endAt:timestamp,openInterestChangePct:1}}}};
+  const check=(sample=tape,equity=short?-1:1)=>review(row,data,t,sample,equity,row.direction);
+  const ready=check();
+  assert.equal(ready.stage,3,symbol+' '+id+' '+ready.pending);
+  assert.equal(ready.manualReviewReady,true);
+  assert.equal(ready.executionPermission,false);
+  assert.equal(check({...tape,buckets:tape.buckets.slice(1)}).stage,2);
+  if(id==='DT05')assert.equal(check(tape,0).stage,2);
+  if(id==='DT03'){
+   data.capitalFlow.periods['15m'].openInterestChangePct=0;
+   assert.equal(check().stage,2);
+  }
+  const near=row.entryHigh+row.atr15*.15;
+  Object.assign(data.ticker,{last:near,bid:near-.001,ask:near+.001});
+  assert.equal(check().stage,1);
+  data.ticker.lastTradeTimestamp=new Date(t-11000).toISOString();
+  assert.equal(check().stage,0);
+ }
+}
+console.log('PASS review levels 0–3 with missing tape, stale trade, OI and equity filters; manual-only across 20 asset/model/direction combinations');
