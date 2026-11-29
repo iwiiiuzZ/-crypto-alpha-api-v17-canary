@@ -59,6 +59,7 @@ export function advance(record, quote, now, reviewPassed=false) {
     if(entry>=p.low&&entry<=p.high&&reviewPassed){r.status='OPEN';r.entry={price:entry,at:quote.bookAt,modelReviewAt:iso(now),basis:'规则模型模拟入场；新闻/实际成本终审未替代人工'};emit('PAPER_ENTRY',{price:entry});}
     return r;
   }
+  if(p.personalIntraday && now>=Date.parse(p.sessionEndAt))return close('TIME_EXIT','北京时间23:30结束日内模拟交易',exit);
   if(now-Date.parse(r.entry.at)>14*86400000)return close('TIME_EXIT','模拟持有满14天，按当前对手价退出',exit);
   // Respect the nearest frozen structural protection; never move it to manufacture reward/risk.
   if(long?exit<=p.invalidation:exit>=p.invalidation)return close('LOSS','触及冻结保护/止损；检查结构失效、执行成本与环境',exit);

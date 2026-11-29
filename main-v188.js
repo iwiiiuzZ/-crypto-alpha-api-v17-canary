@@ -79,7 +79,7 @@ function createDeskAiBridge() {
 }
 
 const DeskAiBridge=createDeskAiBridge();
-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r9";
+const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r10";
 const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
 const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
 const API_VERSION = "7.6.0";
@@ -7865,6 +7865,7 @@ function advance(record, quote, now, reviewPassed=false) {
     if(entry>=p.low&&entry<=p.high&&reviewPassed){r.status='OPEN';r.entry={price:entry,at:quote.bookAt,modelReviewAt:iso(now),basis:'规则模型模拟入场；新闻/实际成本终审未替代人工'};emit('PAPER_ENTRY',{price:entry});}
     return r;
   }
+  if(p.personalIntraday && now>=Date.parse(p.sessionEndAt))return close('TIME_EXIT','北京时间23:30结束日内模拟交易',exit);
   if(now-Date.parse(r.entry.at)>14*86400000)return close('TIME_EXIT','模拟持有满14天，按当前对手价退出',exit);
   // Respect the nearest frozen structural protection; never move it to manufacture reward/risk.
   if(long?exit<=p.invalidation:exit>=p.invalidation)return close('LOSS','触及冻结保护/止损；检查结构失效、执行成本与环境',exit);
@@ -8297,9 +8298,25 @@ function intradaySetups(asset,frames,now){
  const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
  const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
  const matches=[pullback,ratio>=1.5&&retest(boundary),compression(before)&&ratio>=1.8&&retest(high(before.slice(-6))),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
- return models.map((id,i)=>({...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(Date.parse(last.ts)+quarter).toISOString()}));
+ const lastClosed=Date.parse(last.ts)+quarter;
+ const zoneAnchors=[reference.length?high(reference):null,boundary,high(before.slice(-6)),floor,opening?.h];
+ const priorHourly=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).map(mirror);
+ const atr=mean(before.slice(-14).map((r,i)=>{const prev=before.at(i-15);return Math.max(r.h-r.l,Math.abs(r.h-prev.c),Math.abs(r.l-prev.c));}));
+ const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
+ return models.map((id,i)=>{
+  const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
+  if(!matches[i])return basic;
+  const anchor=zoneAnchors[i],upper=anchor+.15*atr;
+  const protection=(i===3?trigger.l:last.l)-.05*atr;
+  // First established overhead pivot. A fabricated multiple of risk is not a target.
+  const targets=priorHourly.filter((r,k)=>k>0&&k+1<priorHourly.length&&r.h>priorHourly[k-1].h&&r.h>priorHourly[k+1].h&&r.h>upper).map(r=>r.h);
+  if(!targets.length||!(protection<anchor))return {...basic,reason:'缺少已确认第一目标或有效结构保护'};
+  const edge=[anchor*side,upper*side].sort((a,b)=>a-b);
+  return {...basic,structureAt:trigger.ts,entryLow:edge[0],entryHigh:edge[1],stop:protection*side,target:Math.min(...targets)*side,atr15:atr,
+   expiresAt:new Date(Math.min(lastClosed+quarter,sessionEnd)).toISOString(),eventKey:[asset,side,trigger.ts].join(':'),parameterStatus:'INITIAL_REPLAY_ONLY'};
+ });
 }
-return {intradaySetups};
+return {intradaySetups,intradaySession};
 })();
 const AlphaDeskMarket = (() => {
 // Closed-bar market events. These are observations, not trade permission.
@@ -8368,9 +8385,9 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
 function deskSerial(owner,fn){const work=(owner.deskLifecycleWork||Promise.resolve()).catch(()=>{}).then(fn);owner.deskLifecycleWork=work;return work.finally(()=>{if(owner.deskLifecycleWork===work)owner.deskLifecycleWork=null;});}
 async function deskSettings(owner){return await owner.ctx.storage.get(DESK_AUTOMATION_KEY)||{enabled:true,policy:AlphaDeskAutonomy.POLICY,enabledBy:'OWNER_REQUEST',createdAt:new Date().toISOString()};}
 function deskTechnicalAlert(row){return /^(DATA|RECOVER|VOLATILITY|GAP):/.test(row.id)||['聚流｜行情数据异常','聚流｜数据恢复','聚流｜波动提醒基线缺失','聚流｜计划跟踪出现数据空档'].includes(row.title);}
-async function deskQueueAlert(tx,id,title,body){
+async function deskQueueAlert(tx,id,title,body,delivery){
  const rows=await tx.get(DESK_ALERT_KEY)||[];if(rows.some(r=>r.id===id))return;
- const row={id,title,body,status:'PENDING',createdAt:new Date().toISOString(),attempts:0,nextAt:0};
+ const row={id,title,body,...(delivery?{delivery}:{}),status:'PENDING',createdAt:new Date().toISOString(),attempts:0,nextAt:0};
  if(deskTechnicalAlert(row))return;
  const pending=rows.filter(r=>!['ACCEPTED','SUPPRESSED'].includes(r.status));
  if(pending.length>=100)throw Error('DESK_ALERT_QUEUE_FULL');
@@ -8401,6 +8418,58 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
  const candles=rows.map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:c.volumeBase??c.volumeContracts,confirmed:true,source}));
  if(candles.length||recover)cache.set(key,{lastStart,checkedAt:now,rows:candles});return candles;
 }
+async function openingEquityDirection(owner, now){
+ if(owner.intradayEquity && now-owner.intradayEquity.at<60000)return owner.intradayEquity.direction;
+ // Cash-session five-minute bars. Both indices must agree. Discard partial bars.
+ const directions=await Promise.all(['^GSPC','^NDX'].map(async symbol=>{
+  try{
+   const response=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?interval=5m&range=1d&includePrePost=false',{signal:AbortSignal.timeout(4000),redirect:'error'});
+   if(!response.ok)return 0;
+   const data=(await response.json())?.chart?.result?.[0],quote=data?.indicators?.quote?.[0],start=data?.meta?.currentTradingPeriod?.regular?.start*1000;
+   if(!Number.isFinite(start)||now<start||now>=start+23400000||data.meta.symbol!==symbol)return 0;
+   const indices=(data.timestamp||[]).map((t,i)=>({at:t*1000,i})).filter(v=>v.at>=start&&v.at+300000<=now&&Number.isFinite(quote?.close?.[v.i]));
+   const first=indices[0],last=indices.at(-1);
+   if(!first||first.at!==start||now-last.at>600000||!(quote.open[first.i]>0))return 0;
+   return Math.sign(quote.close[last.i]-quote.open[first.i]);
+  }catch{return 0;}
+ }));
+ const direction=directions[0]===directions[1]?directions[0]:0;
+ owner.intradayEquity={at:now,direction};
+ return direction;
+}
+function reviewPersonalSetup(row,asset,now,tape,equity,btcSide){
+ if(!row.eventKey)return row;
+ const sign=row.direction==='LONG'?1:-1,quote=AlphaDeskDecision.deskQuote(asset?.ticker,now,10000);
+ const book=asset?.crossVenueLiquidity,depthAge=now-Date.parse(book?.checkedAt);
+ const venues=(book?.venues||[]).filter(v=>v.status==='ok'&&Number.isFinite(v.tradeAgeSeconds)&&v.tradeAgeSeconds>=0&&v.tradeAgeSeconds<10);
+ const buy=venues.reduce((s,v)=>s+(v.flow?.buyUsdt??0),0),sell=venues.reduce((s,v)=>s+(v.flow?.sellUsdt??0),0);
+ const price=sign===1?quote.ask:quote.bid,worst=sign===1?row.entryHigh:row.entryLow;
+ const funding=asset?.derivatives?.funding, costPct=estimatedCandidateCost(asset,row.direction);
+ const rr=entry=>{const cost=entry*costPct/100;return ((row.target-entry)*sign-cost)/((entry-row.stop)*sign+cost);};
+ const potential=rr(worst),distance=Math.max(row.entryLow-price,price-row.entryHigh,0);
+ const stage=distance===0?2:distance<=.3*row.atr15?1:0;
+ const checks={
+  '新机会时段与结构有效期':row.session==='ENTRY'&&Date.parse(row.expiresAt)>now&&AlphaIntraday.intradaySession(Date.parse(row.structureAt)+900000)==='ENTRY',
+  '欧易独立成交及盘口':quote.ready&&quote.independent,
+  '资金费用来源':funding?.status==='ok'&&Number.isFinite(funding.ratePct),
+  '第一目标区间最差净RR≥2':potential>=2,
+  '新鲜独立深度':book?.arrivalRecheck?.passed===true&&depthAge>=0&&depthAge<10000,
+  '主动成交样本同向':venues.length>=2&&sign*(buy-sell)>0,
+ };
+ const pending=Object.keys(checks).filter(k=>!checks[k]);
+ const closed=Date.parse(row.confirmedAt),start=closed-900000;
+ const buckets=(tape?.buckets||[]).filter(v=>v.at>=start&&v.at<closed);
+ const delta=buckets.reduce((n,v)=>n+v.buy-v.sell,0);
+ const cvd=tape?.status==='sampled'&&now-Date.parse(tape.checkedAt)<=75000&&buckets.length===15&&buckets.every((v,i)=>v.at===start+i*60000)&&sign*delta>0;
+ if(!cvd)pending.push('OKX 同期15分钟主动成交差采样');
+ const oi=asset?.capitalFlow?.periods?.['15m'];
+ if(row.id==='DT03'&&!(oi?.status==='ok'&&Date.parse(oi.startAt)<=start+60000&&Math.abs(Date.parse(oi.endAt)-closed)<=60000&&oi.openInterestChangePct>0))pending.push('同期OI增加');
+ if(row.id==='DT05'&&(equity!==sign||btcSide!==row.direction))pending.push('美股指数与BTC环境确认');
+ const observable=checks['新机会时段与结构有效期']&&checks['欧易独立成交及盘口']&&checks['资金费用来源']&&potential>=2;
+ const qualified=observable&&stage===2&&!pending.length;
+ return {...row,quote,costPct,netRR:potential,coveredVenues:venues.map(v=>v.venue),sampleDeltaUsdt:buy-sell,okxSampleCvdDelta:cvd?delta:null,
+  passed:Object.keys(checks).filter(k=>checks[k]),pending,stage:qualified?3:observable?stage:0,manualReviewReady:qualified,executionPermission:false};
+}
 async function recordDeskMarketScan(owner,snapshot){
  if(!owner.ctx.storage?.transaction)return;
  const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
@@ -8419,7 +8488,11 @@ async function recordDeskMarketScan(owner,snapshot){
   }));assets[symbol]={timeframes};
  }));
  const report=AlphaDeskMarket.scanMarket({assets},now);
- report.personalIntraday=Object.entries(assets).flatMap(([symbol,asset])=>AlphaIntraday.intradaySetups(symbol.replace(/USDT$/,''),asset.timeframes,now));
+ const shapes=Object.entries(assets).flatMap(([symbol,asset])=>AlphaIntraday.intradaySetups(symbol.replace(/USDT$/,''),asset.timeframes,now));
+ const equity=shapes.some(r=>r.session==='ENTRY'&&r.id==='DT05'&&r.eventKey)?await openingEquityDirection(owner,now):0;
+ const btcSide=shapes.find(r=>r.asset==='BTC')?.direction;
+ const tapes=Object.fromEntries(await Promise.all(['BTC','ZEC'].map(async asset=>[asset,await storage.get('desk:v2:tape:'+asset+':OKX')])));
+ report.personalIntraday=shapes.map(row=>reviewPersonalSetup(row,snapshot.assets[row.asset+'USDT'],now,tapes[row.asset],equity,btcSide));
  await storage.transaction(async tx=>{
   const previous=await tx.get('desk:v2:market-scanner')||{cursors:{},events:[]};const cursors={...previous.cursors},fresh=[];
   for(const frame of report.frames){
@@ -8429,14 +8502,76 @@ async function recordDeskMarketScan(owner,snapshot){
    const events=frame.events.filter(e=>AlphaDeskMarket.marketPushAllowed(e,now,settings));
    if(settings.enabled&&events.length)await deskQueueAlert(tx,'MARKET:'+key+':'+frame.barAt,
     '聚流｜'+frame.asset+' '+frame.timeframe+' '+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join(' / '),
-    events.map(e=>[e.direction==='UP'?'向上':'向下',e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+e.evidence.volumeRatio?.toFixed(2),'来源 '+(e.source??'单一行情源'),'下一步观察回测能否守住关键位；其他周期影响与日内策略关联待核验。'].join(' · ')).join('\n'));
+    events.map(e=>[e.direction==='UP'?'向上':'向下',e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+e.evidence.volumeRatio?.toFixed(2),'来源 '+(e.source??'单一行情源'),'下一步观察回测能否守住关键位；其他周期影响与日内策略关联待核验。'].join(' · ')).join('\n'),{events:events.map(({asset,timeframe,kind,confirmedAt,evidence})=>({asset,timeframe,kind,confirmedAt,evidence}))});
   }
+  const active={};
+  for(const row of report.personalIntraday.filter(r=>r.stage>0)){
+   const old=active[row.eventKey];
+   if(!old||row.stage>old.stage){active[row.eventKey]={...row,models:[...(old?.models||[]),row.id]};}
+   else old.models.push(row.id);
+  }
+  const seen=Object.fromEntries(Object.entries(previous.personalSeen||{}).filter(([,v])=>Date.parse(v.expiresAt)>now));
+  for(const [key,row] of Object.entries(active)){
+   if(!settings.enabled||seen[key]?.closed||row.stage<=(seen[key]?.stage||0))continue;
+   const label=['','接近观察区','已到观察区','条件成立，请人工确认'][row.stage];
+   const body=[row.models.join('/')+' · '+row.direction,'北京时间 '+new Date(now+28800000).toISOString().slice(11,19),
+    '4H/1H 同向，15M 已收盘形态 '+row.reason,'成交 '+row.quote.last+'，买一/卖一 '+row.quote.bid+'/'+row.quote.ask,
+    '入场 '+row.entryLow+'–'+row.entryHigh+'，结构止损/失效 '+row.stop+'，第一目标 '+row.target,
+    '预计净RR '+row.netRR.toFixed(2)+'，往返成本假设 '+row.costPct+'%',
+    '已成立 '+row.passed.join('、'),'待确认 '+(row.pending.join('、')||'用户人工确认'),
+    '到期（北京时间）'+new Date(Date.parse(row.expiresAt)+28800000).toISOString().slice(11,19)].join('\n');
+   await deskQueueAlert(tx,'DT:'+key+':'+row.stage,'聚流｜'+row.asset+' '+label,body,{key,stage:row.stage,expiresAt:row.expiresAt});
+   seen[key]={stage:row.stage,expiresAt:row.expiresAt};
+  }
+  for(const key of Object.keys(seen))if(!active[key])seen[key].closed=true;
+  const tickets=await tx.get(DESK_ACTIVE_KEY)||[];
+  for(const [eventKey,row] of Object.entries(active)){
+   if(row.stage!==3||seen[eventKey]?.closed||tickets.length>=128)continue;
+   const pointer='desk:dt:ticket:'+eventKey;
+   if(await tx.get(pointer))continue;
+   const plan={id:'DT:'+eventKey,revision:'1',asset:row.asset,model:row.id,models:row.models,personalIntraday:true,horizon:'INTRADAY',direction:row.direction,
+    low:row.entryLow,high:row.entryHigh,stop:row.stop,invalidation:row.stop,target:row.target,costPct:row.costPct,netRR:row.netRR,
+    capturedAt:new Date(now).toISOString(),eventAt:row.structureAt,expiresAt:row.expiresAt,sessionEndAt:new Date(Math.floor((now+28800000)/86400000)*86400000-28800000+1410*60000).toISOString()};
+   if(!settings.enabled)continue;
+   const key=DESK_JOURNAL_PREFIX+plan.capturedAt+':'+plan.id;
+   const record=AlphaDeskAutonomy.advance(AlphaDeskAutonomy.createRecord(plan,now),row.quote,now,true);
+   if(record.status!=='OPEN')continue;
+   await tx.put(key,record);await tx.put(pointer,key);tickets.push(key);await tx.put(DESK_ACTIVE_KEY,tickets);
+   owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
+  }
+  if(AlphaIntraday.intradaySession(now)==='CLOSE'&&tickets.length){
+   const open=[];
+   for(const key of tickets){const r=await tx.get(key);if(r?.plan?.personalIntraday&&['WAITING','OPEN'].includes(r.status))open.push(r.plan.asset+' '+r.plan.model);}
+   if(open.length)await deskQueueAlert(tx,'SESSION_END:'+new Date(now+28800000).toISOString().slice(0,10),'聚流｜23:30 日内交易结束',open.join('、')+' 有未结模拟记录。请核对真实账户、平日内持仓并取消未成交挂单。');
+  }
+  report.personalSeen=seen;
+  report.personalActive=active;
   await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
  });
 }
 async function deskFlushAlerts(owner){
  if(owner.deskAlertWork)return owner.deskAlertWork;
- owner.deskAlertWork=(async()=>{const storage=owner.ctx.storage;await storage.transaction(async tx=>{const rows=await tx.get(DESK_ALERT_KEY)||[];let changed=false;const next=rows.map(r=>{if(!deskTechnicalAlert(r)||['ACCEPTED','SUPPRESSED'].includes(r.status))return r;changed=true;return {...r,status:'SUPPRESSED',reason:'OWNER_DISABLED_TECHNICAL_PHONE_ALERTS'};});if(changed)await tx.put(DESK_ALERT_KEY,next);});
+ owner.deskAlertWork=(async()=>{
+  const storage=owner.ctx.storage, settings=await deskSettings(owner);
+  await storage.transaction(async tx=>{
+   const rows=await tx.get(DESK_ALERT_KEY)||[];
+   let changed=false;
+   const market=rows.some(r=>r.id.startsWith('DT:')&&!['ACCEPTED','SUPPRESSED'].includes(r.status))?await tx.get('desk:v2:market-scanner'):null;
+   const next=rows.map(row=>{
+    if(['ACCEPTED','SUPPRESSED'].includes(row.status))return row;
+    let reason;
+    if(deskTechnicalAlert(row))reason='OWNER_DISABLED_TECHNICAL_PHONE_ALERTS';
+    if(row.id.startsWith('MARKET:')&&!row.delivery?.events?.some(e=>AlphaDeskMarket.marketPushAllowed(e,Date.now(),settings)))reason='MARKET_EVENT_EXPIRED_OR_MUTED';
+    if(row.id.startsWith('DT:')){
+     const active=market?.personalActive?.[row.delivery?.key];
+     if(!active||market.personalSeen?.[row.delivery.key]?.closed||active.stage!==row.delivery.stage||Date.parse(row.delivery.expiresAt)<=Date.now()||AlphaIntraday.intradaySession(Date.now())!=='ENTRY'||Date.now()-Date.parse(active.quote.bookAt)>10000)reason='STRATEGY_WITHDRAWN_OR_STALE';
+    }
+    if(!reason)return row;
+    changed=true;
+    return {...row,status:'SUPPRESSED',reason};
+   });
+   if(changed)await tx.put(DESK_ALERT_KEY,next);
+  });
   const rows=await storage.get(DESK_ALERT_KEY)||[];
   for(const row of rows.filter(r=>!['ACCEPTED','SUPPRESSED'].includes(r.status)&&r.nextAt<=Date.now()).slice(0,2)){
    let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
@@ -8453,11 +8588,12 @@ async function deskLedgerStatistics(owner){
  for(let page=0;page<100;page++){
   const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
   const entries=[...batch.entries()];
-  for(const [,r] of entries)compact.push({asset:r.plan?.asset,status:r.status,uncertain:r.uncertain,closedAt:r.closedAt,exit:r.exit?{netR:r.exit.netR}:null});
+  for(const [,r] of entries)compact.push({asset:r.plan?.asset,model:r.plan?.model,status:r.status,uncertain:r.uncertain,closedAt:r.closedAt,exit:r.exit?{netR:r.exit.netR}:null});
   if(entries.length<100){complete=true;break;}cursor=entries.at(-1)[0];
  }
  const byAsset=Object.fromEntries(["ZEC","BTC"].map(asset=>[asset,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset))]));
- const value={...AlphaDeskAutonomy.statistics(compact),byAsset,complete,recordCount:compact.length,asOf:new Date().toISOString(),
+ const byStrategy=Object.fromEntries(["BTC","ZEC"].map(asset=>[asset,Object.fromEntries(["DT01","DT02","DT03","DT04","DT05"].map(id=>[id,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset&&r.model===id))]))]));
+ const value={...AlphaDeskAutonomy.statistics(compact),byAsset,byStrategy,complete,recordCount:compact.length,asOf:new Date().toISOString(),
   superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
  if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
  return value;

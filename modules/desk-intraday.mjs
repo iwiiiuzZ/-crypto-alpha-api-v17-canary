@@ -45,5 +45,21 @@ export function intradaySetups(asset,frames,now){
  const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
  const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
  const matches=[pullback,ratio>=1.5&&retest(boundary),compression(before)&&ratio>=1.8&&retest(high(before.slice(-6))),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
- return models.map((id,i)=>({...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(Date.parse(last.ts)+quarter).toISOString()}));
+ const lastClosed=Date.parse(last.ts)+quarter;
+ const zoneAnchors=[reference.length?high(reference):null,boundary,high(before.slice(-6)),floor,opening?.h];
+ const priorHourly=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).map(mirror);
+ const atr=mean(before.slice(-14).map((r,i)=>{const prev=before.at(i-15);return Math.max(r.h-r.l,Math.abs(r.h-prev.c),Math.abs(r.l-prev.c));}));
+ const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
+ return models.map((id,i)=>{
+  const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
+  if(!matches[i])return basic;
+  const anchor=zoneAnchors[i],upper=anchor+.15*atr;
+  const protection=(i===3?trigger.l:last.l)-.05*atr;
+  // First established overhead pivot. A fabricated multiple of risk is not a target.
+  const targets=priorHourly.filter((r,k)=>k>0&&k+1<priorHourly.length&&r.h>priorHourly[k-1].h&&r.h>priorHourly[k+1].h&&r.h>upper).map(r=>r.h);
+  if(!targets.length||!(protection<anchor))return {...basic,reason:'缺少已确认第一目标或有效结构保护'};
+  const edge=[anchor*side,upper*side].sort((a,b)=>a-b);
+  return {...basic,structureAt:trigger.ts,entryLow:edge[0],entryHigh:edge[1],stop:protection*side,target:Math.min(...targets)*side,atr15:atr,
+   expiresAt:new Date(Math.min(lastClosed+quarter,sessionEnd)).toISOString(),eventKey:[asset,side,trigger.ts].join(':'),parameterStatus:'INITIAL_REPLAY_ONLY'};
+ });
 }
