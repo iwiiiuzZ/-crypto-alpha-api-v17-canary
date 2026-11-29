@@ -4,16 +4,21 @@ import path from 'node:path';
 import { intradaySession,intradaySetups } from '../modules/desk-intraday.mjs';
 const intervals={'15m':900000,'1h':3600000,'4h':14400000};
 const root=process.argv[2];
-const result={source:'Binance USD-M perpetual klines',scope:'结构代理回放。入场取确认后下一分钟开盘，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。',assets:{}};
+const result={source:'Binance USD-M perpetual klines',scope:'结构代理回放。在信号有效期内逐分钟检查开盘是否进入合格区，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。',assets:{}};
 function simulate(row,now,minutes,costBps){
- const start=minutes.get(now);
- if(!start)return 'missing';
- const sign=row.direction==='LONG'?1:-1,entry=start.o,cost=entry*costBps/10000;
- if(entry<row.entryLow||entry>row.entryHigh)return 'outside';
- const risk=sign*(entry-row.stop)+cost,reward=sign*(row.target-entry)-cost;
- if(!(risk>0&&reward/risk>=2))return 'rr';
+ const sign=row.direction==='LONG'?1:-1;
+ const worst=sign===1?row.entryHigh:row.entryLow,worstCost=worst*costBps/10000;
+ if((sign*(row.target-worst)-worstCost)/(sign*(worst-row.stop)+worstCost)<2)return 'rr';
+ let at=now,entry=null;
+ for(;at<Date.parse(row.expiresAt);at+=60000){
+  const bar=minutes.get(at);if(!bar)return 'missing';
+  if(bar.o>=row.entryLow&&bar.o<=row.entryHigh){entry=bar.o;break;}
+  if(sign===1?(bar.l<=row.stop||bar.h>=row.target):(bar.h>=row.stop||bar.l<=row.target))return 'outside';
+ }
+ if(entry===null)return 'outside';
+ const cost=entry*costBps/10000,risk=sign*(entry-row.stop)+cost;
  const end=Math.floor((now+28800000)/86400000)*86400000-28800000+1410*60000;
- for(let t=now;t<end;t+=60000){
+ for(let t=at;t<end;t+=60000){
   const b=minutes.get(t);if(!b)return 'missing';
   const stopped=sign===1?b.l<=row.stop:b.h>=row.stop,won=sign===1?b.h>=row.target:b.l<=row.target;
   if(stopped&&won)return 'ambiguous';

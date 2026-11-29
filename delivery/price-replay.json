@@ -1,6 +1,6 @@
 {
   "source": "Binance USD-M perpetual klines",
-  "scope": "结构代理回放。入场取确认后下一分钟开盘，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。",
+  "scope": "结构代理回放。在信号有效期内逐分钟检查开盘是否进入合格区，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。",
   "assets": {
     "BTC": {
       "scenarios": [
@@ -19,8 +19,8 @@
             },
             "DT02": {
               "observed": 1,
-              "outside": 1,
-              "rr": 0,
+              "outside": 0,
+              "rr": 1,
               "missing": 0,
               "ambiguous": 0,
               "samples": [],
@@ -49,8 +49,8 @@
             },
             "DT05": {
               "observed": 3,
-              "outside": 3,
-              "rr": 0,
+              "outside": 0,
+              "rr": 3,
               "missing": 0,
               "ambiguous": 0,
               "samples": [],
@@ -74,8 +74,8 @@
             },
             "DT02": {
               "observed": 1,
-              "outside": 1,
-              "rr": 0,
+              "outside": 0,
+              "rr": 1,
               "missing": 0,
               "ambiguous": 0,
               "samples": [],
@@ -104,8 +104,8 @@
             },
             "DT05": {
               "observed": 3,
-              "outside": 3,
-              "rr": 0,
+              "outside": 0,
+              "rr": 3,
               "missing": 0,
               "ambiguous": 0,
               "samples": [],
@@ -179,8 +179,8 @@
             },
             "DT04": {
               "observed": 2,
-              "outside": 2,
-              "rr": 0,
+              "outside": 0,
+              "rr": 2,
               "missing": 0,
               "ambiguous": 0,
               "samples": [],
@@ -234,8 +234,8 @@
             },
             "DT04": {
               "observed": 2,
-              "outside": 2,
-              "rr": 0,
+              "outside": 0,
+              "rr": 2,
               "missing": 0,
               "ambiguous": 0,
               "samples": [],
