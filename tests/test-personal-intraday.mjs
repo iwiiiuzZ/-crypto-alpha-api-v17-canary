@@ -136,3 +136,18 @@ for(const stages of [[2,3,3],[3,2,3],[3,3,2]]){
  assert.equal(event.stage,3);
  assert.deepEqual(Array.from(event.models),setups.filter(r=>r.stage===3).map(r=>r.id));
 }
+const countSignals=runInContext('deskSignalCounts',fixture().c);
+const signal=(id,stage)=>({id,stage,eventKey:'BTC:structure:1',asset:'BTC',expiresAt:new Date(t+60000).toISOString()});
+let counts=countSignals(null,[signal('DT01',1),signal('DT02',2)],t);
+counts=countSignals(JSON.parse(JSON.stringify(counts)),[signal('DT01',1),signal('DT02',3)],t+1000);
+counts=countSignals(counts,[signal('DT02',3),signal('DT02',3)],t+2000);
+counts=countSignals(counts,[signal('DT01',3),signal('DT02',3)],t+3000);
+assert.equal(counts.byStrategy.BTC.DT01.conditionsMet,0);
+assert.equal(counts.byStrategy.BTC.DT01.invalidated,1);
+assert.equal(counts.byStrategy.BTC.DT02.conditionsMet,1);
+assert.equal(counts.byAsset.BTC.observations,1);
+assert.equal(counts.byAsset.BTC.conditionsMet,1);
+counts=countSignals(counts,[signal('DT02',3)],t+60000);
+assert.equal(counts.byAsset.BTC.invalidated,1);
+assert.equal(counts.byStrategy.BTC.DT02.invalidated,1);
+assert.equal(Object.keys(counts.tracked).length,0);

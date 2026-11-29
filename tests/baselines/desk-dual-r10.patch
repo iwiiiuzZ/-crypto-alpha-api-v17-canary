@@ -1,5 +1,5 @@
 diff --git a/main-v188.js b/main-v188.js
-index 32feafc..5aeb92b 100644
+index 32feafc..1a3244a 100644
 --- a/main-v188.js
 +++ b/main-v188.js
 @@ -79,7 +79,7 @@ function createDeskAiBridge() {
@@ -209,7 +209,8 @@ index 32feafc..5aeb92b 100644
 +  const macdDelta=high?macd[a]-macd[b]:macd[b]-macd[a];
 +  if(a>=26&&priceDelta>=.1*atr&&macdDelta>=.05*atr)add(high?'MACD_BEARISH_DIVERGENCE':'MACD_BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'MACD12/26',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstValue:macd[a],secondValue:macd[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,atr,confirmationBars:2});
 +  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,priceDelta,atr,confirmationBars:2});
-+ }
+  }
+- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
 + return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,priorTrend,support,resistance,atr,volumeRatio,events};
 +}
 +function marketPushAllowed(event, now, settings = {}) {
@@ -226,8 +227,7 @@ index 32feafc..5aeb92b 100644
 +  return Boolean(event.evidence.externalLevels?.length) && event.evidence.volumeRatio >= 1.5 &&
 +   (event.kind.endsWith('BREAKOUT') || event.kind === 'SWEEP' || event.kind === 'FAKEOUT' ||
 +    (event.kind.endsWith('_WICK') && event.evidence.sweep));
-  }
-- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
++ }
 + if (event.kind==='SWEEP'||event.kind==='FAKEOUT')return event.evidence.volumeRatio>=1.5;
 + if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
 + return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
@@ -291,7 +291,7 @@ index 32feafc..5aeb92b 100644
    if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
    return closed.every((c,i)=>c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)
     &&Number.isFinite(c.volumeBase??c.volumeContracts)&&(c.volumeBase??c.volumeContracts)>=0
-@@ -8329,11 +8486,76 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+@@ -8329,11 +8486,113 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   let source=record?.source;
   for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
    if(rows.length||!recover)break;
@@ -353,6 +353,43 @@ index 32feafc..5aeb92b 100644
 + return {...row,quote,costPct,netRR:potential,coveredVenues:venues.map(v=>v.venue),sampleDeltaUsdt:buy-sell,okxSampleCvdDelta:cvd?delta:null,
 +  passed:Object.keys(checks).filter(k=>checks[k]),pending,stage:qualified?3:observable?stage:0,manualReviewReady:qualified,executionPermission:false};
 +}
++// Count one observation and at most one confirmation per structural event.
++// Per-model attribution is independent of the notification queue and paper fills.
++function deskSignalCounts(previous,rows,now){
++ const state=previous?structuredClone(previous):{
++  since:new Date(now).toISOString(),byAsset:{},byStrategy:{},tracked:{}
++ };
++ const present=new Set();
++ const observe=(row,model)=>{
++  const key=JSON.stringify([row.asset,row.eventKey,model]);
++  const groups=model?(state.byStrategy[row.asset]??={}):state.byAsset;
++  const totals=groups[model||row.asset]??={observations:0,conditionsMet:0,invalidated:0};
++  let event=state.tracked[key];
++  if(!event){
++   event=state.tracked[key]={asset:row.asset,model,expiresAt:row.expiresAt,confirmed:false,closed:false};
++   totals.observations++;
++  }
++  present.add(key);
++  if(!event.closed && !event.confirmed && row.stage===3){
++   event.confirmed=true;
++   totals.conditionsMet++;
++  }
++ };
++ for(const row of rows){
++  if(!['BTC','ZEC'].includes(row.asset)||!row.eventKey||!(row.stage>0)||!(Date.parse(row.expiresAt)>now))continue;
++  observe(row,null);
++  observe(row,row.id);
++ }
++ for(const [key,event] of Object.entries(state.tracked)){
++  if(!present.has(key)&&!event.closed){
++   const totals=event.model?state.byStrategy[event.asset][event.model]:state.byAsset[event.asset];
++   totals.invalidated++;
++   event.closed=true;
++  }
++  if(!(Date.parse(event.expiresAt)>now))delete state.tracked[key];
++ }
++ return state;
++}
 +function deskPersonalEvents(rows){
 + const events={};
 + for(const row of rows){
@@ -369,7 +406,7 @@ index 32feafc..5aeb92b 100644
  async function recordDeskMarketScan(owner,snapshot){
   if(!owner.ctx.storage?.transaction)return;
   const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
-@@ -8348,29 +8570,165 @@ async function recordDeskMarketScan(owner,snapshot){
+@@ -8348,29 +8607,167 @@ async function recordDeskMarketScan(owner,snapshot){
      if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
     }
     const envelope=await storage.get(structureRecordKey(symbol,tf)),record=envelope?.value;
@@ -395,6 +432,7 @@ index 32feafc..5aeb92b 100644
 -    '聚流｜'+frame.asset+' '+frame.timeframe+' '+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join(' / '),
 -    '收盘确认价 '+events[0].price+'；'+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join('、')+'。依据同源已收盘K线；这是市场观察，不是开仓指令。');
    }
+-  await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
 +  const recent=Object.fromEntries(Object.entries(previous.marketCooldown||{}).filter(([,v])=>now-v.at<3600000));
 +  const groups=new Map();
 +  for(const e of fresh.filter(e=>settings.enabled&&AlphaDeskMarket.marketPushAllowed(e,now,settings))){
@@ -452,9 +490,11 @@ index 32feafc..5aeb92b 100644
 +    if(await deskQueueCloseReminder(tx,await tx.get(key),now))break;
 +   }
 +  }
++  const signalCounts=deskSignalCounts(previous.signalCountState,report.personalIntraday,now);
++
 +  report.personalSeen=seen;
 +  report.personalActive=active;
-   await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
++  await tx.put('desk:v2:market-scanner',{...report,signalCountState:signalCounts,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
   });
  }
 +function deskSessionCloseAt(now){
@@ -541,7 +581,7 @@ index 32feafc..5aeb92b 100644
     let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
     await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id?r:{...r,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
    }
-@@ -8385,11 +8743,12 @@ async function deskLedgerStatistics(owner){
+@@ -8385,11 +8782,12 @@ async function deskLedgerStatistics(owner){
   for(let page=0;page<100;page++){
    const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
    const entries=[...batch.entries()];
@@ -556,7 +596,18 @@ index 32feafc..5aeb92b 100644
    superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
   if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
   return value;
-@@ -8405,9 +8764,51 @@ async function deskOperations(owner){
+@@ -8401,13 +8799,61 @@ async function deskJournal(owner,before=null){
+ }
+ async function deskOperations(owner){
+  const storage=owner.ctx.storage;const [settings,journal,alerts,tapes,health,marketScanner]=await Promise.all([deskSettings(owner),deskJournal(owner),storage.get(DESK_ALERT_KEY),storage.list({prefix:'desk:v2:tape:'}),storage.get('desk:v2:health'),storage.get('desk:v2:market-scanner')]);
+- return {capability:'desk-autonomy-v1',build:BUILD,settings,journal,alerts:(alerts||[]).slice(0,30),health:health||null,marketScanner:marketScanner||null,notificationPolicy:{technicalPhoneAlerts:false,marketSignals:true,paperEntryAndExit:true},
++ let publicScanner=marketScanner||null;
++ if(marketScanner?.signalCountState){
++  const {signalCountState,...scanner}=marketScanner;
++  const {since,byAsset,byStrategy}=signalCountState;
++  publicScanner={...scanner,signalStatistics:{since,byAsset,byStrategy}};
++ }
++ return {capability:'desk-autonomy-v1',build:BUILD,settings,journal,alerts:(alerts||[]).slice(0,30),health:health||null,marketScanner:publicScanner,notificationPolicy:{technicalPhoneAlerts:false,marketSignals:true,paperEntryAndExit:true},
    tapes:[...tapes.entries()].filter(([key])=>ASSETS[key.split(':')[3]+'USDT']).map(([key,value])=>{const {ids,...safe}=value;return {asset:key.split(':')[3],venue:key.split(':')[4],...safe};}),
    analysisMode:'DETERMINISTIC_RULES',customGptInvoked:false,llmConfigured:false,liquidationMap:{available:false,reason:'需要授权的模型热图接口；深度挂单不是清算地图'}};
  }
@@ -608,7 +659,7 @@ index 32feafc..5aeb92b 100644
   if(!value||!['enable','pause','test-notification','confirm-receipt','history'].includes(value.action))return {status:400,body:{error:'UNKNOWN_DESK_ACTION'}};
   if(value.action==='history'){
    if(value.before&&(!String(value.before).startsWith(DESK_JOURNAL_PREFIX)||String(value.before).length>200))return {status:400,body:{error:'INVALID_HISTORY_CURSOR'}};
-@@ -8478,7 +8879,7 @@ async function captureDeskPlans(owner,result,snapshot){
+@@ -8478,7 +8924,7 @@ async function captureDeskPlans(owner,result,snapshot){
      owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
      await tx.put(key,AlphaDeskAutonomy.createRecord(plan,now));await tx.put(pointer,key);await tx.put(eventPointer,key);if(setupPointer)await tx.put(setupPointer,key);active.push(key);await tx.put(DESK_ACTIVE_KEY,active);
      if(settings.enabled)await deskQueueAlert(tx,'PLAN:'+plan.id,'聚流｜'+plan.asset+' 正式模拟计划',
@@ -617,7 +668,7 @@ index 32feafc..5aeb92b 100644
      return plan;
     });
     if(settings.enabled&&keepWatching)await DeskBridge.discover(owner,keepWatching);
-@@ -8504,6 +8905,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+@@ -8504,6 +8950,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
     const updated=AlphaDeskAutonomy.advance(old,quotes[old.plan.asset],Date.now(),reviewed);
     // Persist the lifecycle transition and its notification in the same transaction.
     await storage.transaction(async tx=>{
@@ -625,7 +676,7 @@ index 32feafc..5aeb92b 100644
      const material=updated.status!==old.status || updated.gaps!==old.gaps || updated.uncertain!==old.uncertain;
      const elapsed=Date.parse(updated.lastQuoteAt)-Date.parse(saved.lastQuoteAt);
      if(material || (updated.lastQuoteAt!==saved.lastQuoteAt && (!saved.lastQuoteAt || elapsed>=(old.status==='OPEN'?10000:60000))))await tx.put(key,updated);
-@@ -8519,7 +8921,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+@@ -8519,7 +8966,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
     if(updated.status!==old.status||updated.uncertain!==old.uncertain)owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
     if(['WAITING','OPEN'].includes(updated.status)){next.push(key);owner.deskLastQuote.set(key,updated.lastQuoteAt);}else owner.deskLastQuote.delete(key);
    }

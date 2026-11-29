@@ -229,3 +229,11 @@ f.c.insertDuringQuote=async()=>{
 runInContext('deskDirectQuote=insertDuringQuote',f.c);
 await api.tick(owner);
 assert.deepEqual(Array.from(state.get('desk:v2:active')),['new-scan-ticket']);
+// The operations endpoint exposes persistent signal counts independently of paper fills.
+const counter=runInContext('deskSignalCounts',f.c);
+const event={asset:'ZEC',id:'DT04',eventKey:'ZEC:separate',stage:3,expiresAt:at(f.now()+900000)};
+state.set('desk:v2:market-scanner',{signalCountState:counter(null,[event],f.now())});
+const afterRestart=await api.read({ctx:{storage},env:{}});
+assert.equal(afterRestart.marketScanner.signalStatistics.byStrategy.ZEC.DT04.conditionsMet,1);
+assert.equal(afterRestart.marketScanner.signalStatistics.byAsset.ZEC.observations,1);
+assert.equal('signalCountState' in afterRestart.marketScanner,false);

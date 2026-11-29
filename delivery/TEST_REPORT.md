@@ -19,3 +19,5 @@ B10/B11，候选源 598f6608bb4d8fdcb65bc0179b4ed6c4258e5595。静态语法检�
 B12/B13 的候选 Worker 源 blob 9c7920fe4adaf1f11174ebb8776998bd3c985e6b。统一 npm test 实跑 72/72，通过 23:30 先结算再扫描的顺序、五分钟重试截止、模拟事件睡眠静默。追加模拟行情读取中插入另一张活动票据的竞争用例，单独运行 test-desk-runtime.mjs 通过。未发送 Bark 测试通知。站点源码 664dd56 的本地产物在 Chromium 390×844 触屏和 1440×844 桌面视口中分别打开总览、复盘、规则三个页面；六次均渲染正确标题、页面宽度等于视口宽度、无 JS 页面错误。该记录覆盖本地界面，未验证 iPhone Safari 或生产登录态功能。生产站点控制面返回 active，生产 operations GET 返回 HTTP 401，未取得受保护的账本或扫描心跳。
 
 2026-11-30 断点核验。候选源码 5aeb92bc5a7ff3e82dd864a665ab272232fc7ef8 与 test-release-identity 的记录一致。隔离回归汇总为 72/72。再次实跑个人日内策略和模拟统计两个套件，通过多模型分阶段合并、收益与退出原因的独立统计。未作同版本生产签收。
+
+Worker 源 1a3244aaf54111288babe77ad550562f9d425bc1 的 npm test 完整实跑 72/72。新增事件计数回归覆盖两个模型同一结构、重复扫描、恢复持久状态、失效后重新出现、事件过期和重启后 API 分组读数；API 回归另行直接运行通过。生产公开 health、diagnostics、openapi 三个 GET 均实测 HTTP 200，运行版本 r9、API 7.6.0、状态绑定 BOUND、四个公开契约操作；diagnostics 的 monitoringState 为 NOT_CHECKED。未作为候选 r10 的生产通过证据，未发送手机通知。

@@ -8543,6 +8543,43 @@ function reviewPersonalSetup(row,asset,now,tape,equity,btcSide){
  return {...row,quote,costPct,netRR:potential,coveredVenues:venues.map(v=>v.venue),sampleDeltaUsdt:buy-sell,okxSampleCvdDelta:cvd?delta:null,
   passed:Object.keys(checks).filter(k=>checks[k]),pending,stage:qualified?3:observable?stage:0,manualReviewReady:qualified,executionPermission:false};
 }
+// Count one observation and at most one confirmation per structural event.
+// Per-model attribution is independent of the notification queue and paper fills.
+function deskSignalCounts(previous,rows,now){
+ const state=previous?structuredClone(previous):{
+  since:new Date(now).toISOString(),byAsset:{},byStrategy:{},tracked:{}
+ };
+ const present=new Set();
+ const observe=(row,model)=>{
+  const key=JSON.stringify([row.asset,row.eventKey,model]);
+  const groups=model?(state.byStrategy[row.asset]??={}):state.byAsset;
+  const totals=groups[model||row.asset]??={observations:0,conditionsMet:0,invalidated:0};
+  let event=state.tracked[key];
+  if(!event){
+   event=state.tracked[key]={asset:row.asset,model,expiresAt:row.expiresAt,confirmed:false,closed:false};
+   totals.observations++;
+  }
+  present.add(key);
+  if(!event.closed && !event.confirmed && row.stage===3){
+   event.confirmed=true;
+   totals.conditionsMet++;
+  }
+ };
+ for(const row of rows){
+  if(!['BTC','ZEC'].includes(row.asset)||!row.eventKey||!(row.stage>0)||!(Date.parse(row.expiresAt)>now))continue;
+  observe(row,null);
+  observe(row,row.id);
+ }
+ for(const [key,event] of Object.entries(state.tracked)){
+  if(!present.has(key)&&!event.closed){
+   const totals=event.model?state.byStrategy[event.asset][event.model]:state.byAsset[event.asset];
+   totals.invalidated++;
+   event.closed=true;
+  }
+  if(!(Date.parse(event.expiresAt)>now))delete state.tracked[key];
+ }
+ return state;
+}
 function deskPersonalEvents(rows){
  const events={};
  for(const row of rows){
@@ -8644,9 +8681,11 @@ async function recordDeskMarketScan(owner,snapshot){
     if(await deskQueueCloseReminder(tx,await tx.get(key),now))break;
    }
   }
+  const signalCounts=deskSignalCounts(previous.signalCountState,report.personalIntraday,now);
+
   report.personalSeen=seen;
   report.personalActive=active;
-  await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
+  await tx.put('desk:v2:market-scanner',{...report,signalCountState:signalCounts,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
  });
 }
 function deskSessionCloseAt(now){
@@ -8760,7 +8799,13 @@ async function deskJournal(owner,before=null){
 }
 async function deskOperations(owner){
  const storage=owner.ctx.storage;const [settings,journal,alerts,tapes,health,marketScanner]=await Promise.all([deskSettings(owner),deskJournal(owner),storage.get(DESK_ALERT_KEY),storage.list({prefix:'desk:v2:tape:'}),storage.get('desk:v2:health'),storage.get('desk:v2:market-scanner')]);
- return {capability:'desk-autonomy-v1',build:BUILD,settings,journal,alerts:(alerts||[]).slice(0,30),health:health||null,marketScanner:marketScanner||null,notificationPolicy:{technicalPhoneAlerts:false,marketSignals:true,paperEntryAndExit:true},
+ let publicScanner=marketScanner||null;
+ if(marketScanner?.signalCountState){
+  const {signalCountState,...scanner}=marketScanner;
+  const {since,byAsset,byStrategy}=signalCountState;
+  publicScanner={...scanner,signalStatistics:{since,byAsset,byStrategy}};
+ }
+ return {capability:'desk-autonomy-v1',build:BUILD,settings,journal,alerts:(alerts||[]).slice(0,30),health:health||null,marketScanner:publicScanner,notificationPolicy:{technicalPhoneAlerts:false,marketSignals:true,paperEntryAndExit:true},
   tapes:[...tapes.entries()].filter(([key])=>ASSETS[key.split(':')[3]+'USDT']).map(([key,value])=>{const {ids,...safe}=value;return {asset:key.split(':')[3],venue:key.split(':')[4],...safe};}),
   analysisMode:'DETERMINISTIC_RULES',customGptInvoked:false,llmConfigured:false,liquidationMap:{available:false,reason:'需要授权的模型热图接口；深度挂单不是清算地图'}};
 }
