@@ -35,3 +35,9 @@ B16 后续在 Gate 实际数据上确认，原三条滚动五分钟聚合在确�
 PR 17 代码 8f619ff。Sites 已保存 V31，版本 ID appgprj_6aef13cf425881919bf5f601204a1c47~appgver_c70b3471b29c8191882e9a5317da0b86，部署 ID 为空。修改 operations-contract.ts 和 operations-panel.tsx，新增 BTC/ZEC 及各 DT 模型的观察、成立、失效、模拟退出分类、净期望与回撤显示。下一步核验手机、排序与旧八模型的入口文案、实际扫描心跳、真实账本、通知路由与交易窗口；后台候选和站点均须同版线上取证。
 
 网站 V32 已保存，源码 683d5edb3105c1ae6d05806c33e057700e72544c，版本 ID appgprj_6aef13cf425881919bf5f601204a1c47~appgver_c2f9e49cc9e48191869f0d890628b272，尚未发布。首页增加 DT01–DT05 主入口，原八模型单列。PR 17 Worker 提交 8f619ff 的 GitHub CI 46325653696 和宏观回归 46325653666 均通过。
+
+2026-11-30 从 43e5324 续办。候选 Worker 源 47695211a15a3370bd47c3b32ae5a69dde57b98c。修复 B18；DT05 增加冬令时新机会窗口不足、周末和休市的具体原因，并据 NYSE 公布的日历更新至 2028 年。涉及 main-v188.js、modules/desk-intraday.mjs、tests/test-personal-intraday.mjs、r10 可逆差异、发布指纹和验收记录。网站已保存 V32，生产仍待联合发布；之后检查实际行情耗时、当日真实扫描回执及各提醒通道。
+
+随 B19 修正后以 Worker 源 8bcc08ec6b3edd31aea9343bfafedbdb09dcd169 为当前断点。Gate 原始张数在两币真实响应上已闭环核对；生产组合、实盘账本授权、手机推送及完整上线核验仍待完成。
+
+当前发布候选 Worker 源更新为 81e31e7348f5f2226b73e6cc8f0b2e2aea8a6125。五模型三级复核还接入原有执行点差和最近成交偏离检查；价位到区但点差异常或最近成交明显偏离时保留待确认。已完成发布打包演练，产物 SHA-256 b196982135002c27f64d03290a571d8a059a0b81bc5a161e86551d58932d3d7b。

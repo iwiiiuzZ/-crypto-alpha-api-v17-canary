@@ -4,7 +4,8 @@ const mean = values => values.reduce((sum,value)=>sum+value,0)/values.length;
 const high = bars => Math.max(...bars.map(bar=>bar.h));
 const low = bars => Math.min(...bars.map(bar=>bar.l));
 const models = ['DT01','DT02','DT03','DT04','DT05'];
-const closures = new Set(('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24').split(' '));
+// NYSE regular-session holidays, https://www.nyse.com/trade/hours-calendars
+const closures = new Set(('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24 2028-01-17 2028-02-21 2028-04-14 2028-05-29 2028-06-19 2028-07-04 2028-09-04 2028-11-23 2028-12-25').split(' '));
 const ny = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export function intradaySession(now){
  const date=new Date(now+28800000),minute=date.getUTCHours()*60+date.getUTCMinutes();
@@ -46,7 +47,8 @@ export function intradaySetups(asset,frames,now){
  const retest=level=>trigger.o<=level&&trigger.c>level&&last.l<=level&&last.c>level;
  const openingDate=ny.format(now).slice(0,10),weekday=new Date(openingDate+'T12:00:00Z').getUTCDay();
  const opening=before.find(r=>ny.format(Date.parse(r.ts))===openingDate+' 09:30');
- const inCalendar=/^202[67]-/.test(openingDate)&&weekday>0&&weekday<6&&!closures.has(openingDate);
+ const calendarKnown=/^202[678]-/.test(openingDate);
+ const inCalendar=calendarKnown&&weekday>0&&weekday<6&&!closures.has(openingDate);
  const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
  const box=compression(before);
  const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
@@ -58,6 +60,12 @@ export function intradaySetups(asset,frames,now){
  const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
  return models.map((id,i)=>{
   const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
+  if(id==='DT05'){
+   if(!calendarKnown)return {...basic,reason:'美股交易日历尚未覆盖该日期'};
+   if(!inCalendar)return {...basic,reason:'美股周末或休市，开盘区间模型停用'};
+   // Opening range, breakout and retest each require a separate closed 15m bar.
+   if(ny.format(sessionEnd).slice(-5)<='10:15')return {...basic,reason:'开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止'};
+  }
   if(!matches[i])return basic;
   const anchor=zoneAnchors[i],upper=anchor+.15*atr;
   const protection=(i===3?trigger.l:last.l)-.05*atr;

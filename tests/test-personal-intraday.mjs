@@ -85,14 +85,19 @@ for(const model of ['DT01','DT02','DT03','DT04','DT05']){
  else bars.at(-2).volume=120; // below breakout threshold
  assert.equal(intradaySetups('BTC',frames,t).find(r=>r.id===model).eventKey,undefined);
 }
-for(const date of ['2026-07-03','2026-07-04','2026-07-05']){
+for(const date of ['2026-07-03','2026-07-04','2026-07-05','2026-11-30','2028-07-04','2028-07-05']){
  const frames=priceFixture('DT05',false),clock=Date.parse(date+'T14:15:00Z');
  for(const [period,frame] of Object.entries(frames)){
   const ms={'4h':14400000,'1h':3600000,'15m':900000}[period];
   const end=Math.floor(clock/ms)*ms;
   frame.recentCandles.forEach((bar,i)=>bar.ts=new Date(end-(frame.recentCandles.length-i)*ms).toISOString());
  }
- assert.equal(intradaySetups('BTC',frames,clock).find(r=>r.id==='DT05').eventKey,undefined);
+ const dt05=intradaySetups('BTC',frames,clock).find(r=>r.id==='DT05');
+ if(date==='2028-07-05')assert.ok(dt05.eventKey);
+ else {
+  assert.equal(dt05.eventKey,undefined);
+  assert.match(dt05.reason,date==='2026-11-30'?/23:15/:/休市/);
+ }
 }
 
 const {fixture}=await import('./v24-fixtures.mjs');
@@ -101,9 +106,12 @@ const review=runInContext('reviewPersonalSetup',fixture().c);
 const timestamp=new Date(t).toISOString();
 const start=t-900000;
 const aggregateOi=runInContext('aggregateGateStats',fixture().c);
-const points=Array.from({length:4},(_,i)=>({timestamp:start/1000+i*300,openInterestUsd:100+i,buyUsd:10,sellUsd:5,longLiquidationUsd:0,shortLiquidationUsd:0}));
+const points=Array.from({length:4},(_,i)=>({timestamp:start/1000+i*300,openInterestUsd:100+i,openInterestContracts:200+i,buyUsd:10,sellUsd:5,longLiquidationUsd:0,shortLiquidationUsd:0}));
 const oiWindow=aggregateOi(points,3,'15m');
-assert.ok(oiWindow.closedQuarterOi);
+assert.equal(oiWindow.closedQuarterOi.unit,'contracts');
+assert.equal(aggregateOi(points.map(v=>({...v,openInterestContracts:200})),3,'15m').closedQuarterOi.changePct,0);
+assert.equal(aggregateOi(points.map(v=>({...v,openInterestContracts:null})),3,'15m').closedQuarterOi,null);
+assert.ok(aggregateOi(points.map((v,i)=>({...v,openInterestContracts:200-i})),3,'15m').closedQuarterOi.changePct<0);
 assert.deepEqual(aggregateOi([...points,{...points[3],timestamp:t/1000+300}],3,'15m').closedQuarterOi,oiWindow.closedQuarterOi);
 const legacySource=(await import('node:fs')).readFileSync(new URL('./baselines/V27_5_0_main-v188.js',import.meta.url),'utf8');
 const legacyAggregate=runInContext(legacySource.slice(legacySource.indexOf('function aggregateGateStats('),legacySource.indexOf('function parseGateStats('))+';aggregateGateStats',fixture().c);
@@ -130,6 +138,20 @@ for(const symbol of ['BTC','ZEC'])for(const short of [false,true]){
   assert.equal(ready.executionPermission,false);
   assert.equal(check({...tape,buckets:tape.buckets.slice(1)}).stage,2);
   assert.equal(check({...tape,checkedAt:new Date(t+1).toISOString()}).stage,2);
+  // The exchange flow was one second old when the book was captured.
+  data.crossVenueLiquidity.checkedAt=new Date(t-9000).toISOString();
+  assert.equal(check().stage,2);
+  data.crossVenueLiquidity.checkedAt=new Date(t-8999).toISOString();
+  assert.equal(check().stage,3);
+  data.crossVenueLiquidity.checkedAt=timestamp;
+  const original={...data.ticker};
+  data.ticker.last=entry*1.01;
+  assert.equal(check().stage,2);
+  Object.assign(data.ticker,original);
+  if(short)data.ticker.ask=entry*1.01;
+  else data.ticker.bid=entry*.99;
+  assert.equal(check().stage,2);
+  Object.assign(data.ticker,original);
   const samples=data.crossVenueLiquidity.venues;
   for(const invalid of [{...samples[1],venue:'okx'},{...samples[1],flow:null},{...samples[1],flow:{buyUsdt:0,sellUsdt:0}}]){
    data.crossVenueLiquidity.venues=[samples[0],invalid];

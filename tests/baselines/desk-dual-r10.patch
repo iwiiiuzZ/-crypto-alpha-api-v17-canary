@@ -1,5 +1,5 @@
 diff --git a/main-v188.js b/main-v188.js
-index 32feafc..5660b14 100644
+index 32feafc..81e31e7 100644
 --- a/main-v188.js
 +++ b/main-v188.js
 @@ -79,7 +79,7 @@ function createDeskAiBridge() {
@@ -56,7 +56,15 @@ index 32feafc..5660b14 100644
    if(saved.leaseUntil>began)return summarizeMacroReferences(saved,began);
    const due=MACRO_REFERENCE_SOURCES.filter(s=>{const r=saved.records?.[s.id];return !r||r.revision!==MACRO_REFERENCE_REVISION||(!(r.nextAttemptAt>began)&&(r.status!=='ok'||(r.transport==='AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY'&&age(r.fetchedAt,began)>CLAIMS_RELAY_MAX_AGE_MS)||age(r.lastAttemptAt,began)>=policy(s).refreshMs));});
    if(!due.length)return summarizeMacroReferences(saved,began);
-@@ -3502,6 +3503,21 @@ function aggregateGateStats(points, bars, label) {
+@@ -3479,6 +3480,7 @@ function gateStatsPoint(row, multiplier) {
+     markPrice,
+     buyUsd: Number.isFinite(markPrice) ? longTakerContracts * multiplier * markPrice : 0,
+     sellUsd: Number.isFinite(markPrice) ? shortTakerContracts * multiplier * markPrice : 0,
++    openInterestContracts: finite(row?.open_interest),
+     openInterestUsd: finite(row?.open_interest_usd),
+     longLiquidationUsd: Math.abs(finite(row?.long_liq_usd_new, finite(row?.long_liq_usd, 0))),
+     shortLiquidationUsd: Math.abs(finite(row?.short_liq_usd_new, finite(row?.short_liq_usd, 0))),
+@@ -3502,6 +3504,22 @@ function aggregateGateStats(points, bars, label) {
    const lastOi = [...sample].reverse().find((point) => Number.isFinite(point.openInterestUsd))?.openInterestUsd;
    const longLiquidationUsd = sample.reduce((sum, point) => sum + point.longLiquidationUsd, 0);
    const shortLiquidationUsd = sample.reduce((sum, point) => sum + point.shortLiquidationUsd, 0);
@@ -67,18 +75,19 @@ index 32feafc..5660b14 100644
 +    const end = Math.floor(Math.min(sample.at(-1).timestamp, Date.now() / 1000) / 900) * 900;
 +    const quarter = points.filter(point => point.timestamp >= end - 900 && point.timestamp <= end);
 +    if (quarter.length === 4 && quarter.every((point, i) =>
-+        point.timestamp === end - 900 + i * 300 && Number.isFinite(point.openInterestUsd) && point.openInterestUsd > 0)) {
++        point.timestamp === end - 900 + i * 300 && Number.isFinite(point.openInterestContracts) && point.openInterestContracts > 0)) {
 +      closedQuarterOi = {
 +        startAt: new Date((end - 900) * 1000).toISOString(),
 +        endAt: new Date(end * 1000).toISOString(),
-+        changePct: (quarter[3].openInterestUsd / quarter[0].openInterestUsd - 1) * 100
++        unit: "contracts",
++        changePct: (quarter[3].openInterestContracts / quarter[0].openInterestContracts - 1) * 100
 +      };
 +    }
 +  }
    return {
      status: "ok",
      interval: label,
-@@ -3522,6 +3538,7 @@ function aggregateGateStats(points, bars, label) {
+@@ -3522,6 +3540,7 @@ function aggregateGateStats(points, bars, label) {
      netLiquidationUsd: round(shortLiquidationUsd - longLiquidationUsd, 2),
      startAt: Number.isFinite(sample[0].timestamp) ? new Date(sample[0].timestamp * 1000).toISOString() : null,
      endAt: Number.isFinite(sample.at(-1).timestamp) ? new Date(sample.at(-1).timestamp * 1000).toISOString() : null,
@@ -86,7 +95,7 @@ index 32feafc..5660b14 100644
      openInterestReferenceAt: Number.isFinite(oiReference?.timestamp) ? new Date(oiReference.timestamp * 1000).toISOString() : null,
      includesCurrentPartialBucket: true,
    };
-@@ -7865,6 +7882,7 @@ function advance(record, quote, now, reviewPassed=false) {
+@@ -7865,6 +7884,7 @@ function advance(record, quote, now, reviewPassed=false) {
      if(entry>=p.low&&entry<=p.high&&reviewPassed){r.status='OPEN';r.entry={price:entry,at:quote.bookAt,modelReviewAt:iso(now),basis:'规则模型模拟入场；新闻/实际成本终审未替代人工'};emit('PAPER_ENTRY',{price:entry});}
      return r;
    }
@@ -94,7 +103,7 @@ index 32feafc..5660b14 100644
    if(now-Date.parse(r.entry.at)>14*86400000)return close('TIME_EXIT','模拟持有满14天，按当前对手价退出',exit);
    // Respect the nearest frozen structural protection; never move it to manufacture reward/risk.
    if(long?exit<=p.invalidation:exit>=p.invalidation)return close('LOSS','触及冻结保护/止损；检查结构失效、执行成本与环境',exit);
-@@ -7872,11 +7890,18 @@ function advance(record, quote, now, reviewPassed=false) {
+@@ -7872,11 +7892,18 @@ function advance(record, quote, now, reviewPassed=false) {
    return r;
  }
  function statistics(rows) {
@@ -116,7 +125,7 @@ index 32feafc..5660b14 100644
      maxDrawdownR,unresolved:rows.filter(r=>r.status==='UNRESOLVED'||r.uncertain).length,waiting:rows.filter(r=>r.status==='WAITING').length,open:rows.filter(r=>r.status==='OPEN').length,
      notEntered:rows.filter(r=>['EXPIRED','INVALIDATED','MISSED','SUPERSEDED'].includes(r.status)).length,
      limitation:'规则模型前向模拟；报价采样不能证明中间未触线，不是实盘胜率；多方案有相关性，不能视为组合收益'};
-@@ -8083,6 +8108,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+@@ -8083,6 +8110,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
        return {...current,lastCheckAt:iso(now),...(verified?{lastQuoteVerifiedAt:iso(now)}:{}),reason};
      });
      if (Date.parse(plan.expiresAt) <= now) return end("EXPIRED", "入场事件到期");
@@ -124,7 +133,7 @@ index 32feafc..5660b14 100644
      const first = planQuote(plan, firstTicker, now);
      if (!first) return keep("真实成交与盘口待复核");
      if (first.stopped) return end("INVALIDATED", "触及结构失效或止损");
-@@ -8092,7 +8118,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+@@ -8092,7 +8120,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
        const baseline=(owner.deskVolatility||await storage.get("desk:v2:volatility"))?.[plan.asset];
        const distance=Math.min(Math.abs(first.price-plan.low),Math.abs(first.price-plan.high));
        if(baseline?.threshold>0&&now-Date.parse(baseline.checkedAt)<300000&&distance<=baseline.threshold*.1)
@@ -133,7 +142,7 @@ index 32feafc..5660b14 100644
        return keep("等待欧易对手价进入净盈亏比合格区",true);
      }
      if (watch.pending?.nextAt > now || watch.lease?.until > now) return null;
-@@ -8124,7 +8150,9 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+@@ -8124,7 +8152,9 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
        return update(storage,plan,row=>row.lease?.id===lease ? {...row,state:"ACTIVE",lease:null,delivery:null,
          arrivedAt:null,reason:"跨所复核已过有效期，等待重新到区"} : null);
      }
@@ -143,7 +152,7 @@ index 32feafc..5660b14 100644
      try {
        const verified = await notify(owner, {
          title: plan.asset + (plan.direction === "LONG" ? " 做多" : " 做空") + "｜已到区待终审",
-@@ -8249,11 +8277,106 @@ function buildDeskOpportunityScan(asset,btc) {
+@@ -8249,11 +8279,114 @@ function buildDeskOpportunityScan(asset,btc) {
    return {...audit,models:audit.models.map(model=>model.submodel===range.submodel?reviewed:model)};
  }
  
@@ -154,7 +163,8 @@ index 32feafc..5660b14 100644
 +const high = bars => Math.max(...bars.map(bar=>bar.h));
 +const low = bars => Math.min(...bars.map(bar=>bar.l));
 +const models = ['DT01','DT02','DT03','DT04','DT05'];
-+const closures = new Set(('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24').split(' '));
++// NYSE regular-session holidays, https://www.nyse.com/trade/hours-calendars
++const closures = new Set(('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24 2028-01-17 2028-02-21 2028-04-14 2028-05-29 2028-06-19 2028-07-04 2028-09-04 2028-11-23 2028-12-25').split(' '));
 +const ny = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 +function intradaySession(now){
 + const date=new Date(now+28800000),minute=date.getUTCHours()*60+date.getUTCMinutes();
@@ -196,7 +206,8 @@ index 32feafc..5660b14 100644
 + const retest=level=>trigger.o<=level&&trigger.c>level&&last.l<=level&&last.c>level;
 + const openingDate=ny.format(now).slice(0,10),weekday=new Date(openingDate+'T12:00:00Z').getUTCDay();
 + const opening=before.find(r=>ny.format(Date.parse(r.ts))===openingDate+' 09:30');
-+ const inCalendar=/^202[67]-/.test(openingDate)&&weekday>0&&weekday<6&&!closures.has(openingDate);
++ const calendarKnown=/^202[678]-/.test(openingDate);
++ const inCalendar=calendarKnown&&weekday>0&&weekday<6&&!closures.has(openingDate);
 + const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
 + const box=compression(before);
 + const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
@@ -208,6 +219,12 @@ index 32feafc..5660b14 100644
 + const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
 + return models.map((id,i)=>{
 +  const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
++  if(id==='DT05'){
++   if(!calendarKnown)return {...basic,reason:'美股交易日历尚未覆盖该日期'};
++   if(!inCalendar)return {...basic,reason:'美股周末或休市，开盘区间模型停用'};
++   // Opening range, breakout and retest each require a separate closed 15m bar.
++   if(ny.format(sessionEnd).slice(-5)<='10:15')return {...basic,reason:'开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止'};
++  }
 +  if(!matches[i])return basic;
 +  const anchor=zoneAnchors[i],upper=anchor+.15*atr;
 +  const protection=(i===3?trigger.l:last.l)-.05*atr;
@@ -250,7 +267,7 @@ index 32feafc..5660b14 100644
  function scanMarketFrame(asset,timeframe,frame,now){
   const ms=TF[timeframe],blocked=reason=>({asset,timeframe,reason,events:[]});
   if(!ms||frame?.status!=='ok'||frame.quality?.passed!==true||frame.dataFreshness?.state==='stale-on-error')return blocked('FRAME_NOT_VERIFIED');
-@@ -8267,11 +8390,22 @@ function scanMarketFrame(asset,timeframe,frame,now){
+@@ -8267,11 +8400,22 @@ function scanMarketFrame(asset,timeframe,frame,now){
   const avgVolume=mean(prior.map(r=>r.volume)),volumeRatio=avgVolume>0?last.volume/avgVolume:null;
   const resistance=Math.max(...prior.map(r=>r.h)),support=Math.min(...prior.map(r=>r.l)),previous=rows.at(-2),events=[];
   const add=(kind,direction,evidence)=>events.push({id:[SCANNER_POLICY,asset,timeframe,kind,last.ts].join(':'),asset,timeframe,kind,direction,source:last.source??frame.source??null,barAt:last.ts,confirmedAt:new Date(Date.parse(last.ts)+ms).toISOString(),observedAt:new Date(now).toISOString(),price:last.c,evidence,scope:'MARKET_OBSERVATION',executionPermission:false});
@@ -276,7 +293,7 @@ index 32feafc..5660b14 100644
   // Wilder RSI calculated from the same closed candles. Pivot becomes observable
   // only after two right-hand bars close; no lookahead or intrabar repainting.
   const rsi=Array(rows.length).fill(null);let gain=0,loss=0;
-@@ -8281,17 +8415,57 @@ function scanMarketFrame(asset,timeframe,frame,now){
+@@ -8281,17 +8425,57 @@ function scanMarketFrame(asset,timeframe,frame,now){
    const b=pivots.at(-1),a=pivots.at(-2);
    if(b!==rows.length-3||a===undefined||b-a<3)continue;
    const priceDelta=(high?rows[b].h-rows[a].h:rows[a].l-rows[b].l),rsiDelta=high?rsi[a]-rsi[b]:rsi[b]-rsi[a];
@@ -338,7 +355,7 @@ index 32feafc..5660b14 100644
  })();
  
  const DESK_AUTOMATION_KEY='desk:v2:automation';
-@@ -8301,15 +8475,15 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
+@@ -8301,15 +8485,15 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
  function deskSerial(owner,fn){const work=(owner.deskLifecycleWork||Promise.resolve()).catch(()=>{}).then(fn);owner.deskLifecycleWork=work;return work.finally(()=>{if(owner.deskLifecycleWork===work)owner.deskLifecycleWork=null;});}
  async function deskSettings(owner){return await owner.ctx.storage.get(DESK_AUTOMATION_KEY)||{enabled:true,policy:AlphaDeskAutonomy.POLICY,enabledBy:'OWNER_REQUEST',createdAt:new Date().toISOString()};}
  function deskTechnicalAlert(row){return /^(DATA|RECOVER|VOLATILITY|GAP):/.test(row.id)||['聚流｜行情数据异常','聚流｜数据恢复','聚流｜波动提醒基线缺失','聚流｜计划跟踪出现数据空档'].includes(row.title);}
@@ -357,7 +374,7 @@ index 32feafc..5660b14 100644
  async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   const ms=TIMEFRAMES[timeframe].intervalMs, key=symbol+':'+timeframe;
   const instrument=ASSETS[symbol];
-@@ -8318,7 +8492,7 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+@@ -8318,7 +8502,7 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   const current=cache.get(key);
   if(current?.lastStart===lastStart&&(current.rows.length||now-current.checkedAt<60000))return current.rows;
   const valid=rows=>{
@@ -366,7 +383,7 @@ index 32feafc..5660b14 100644
    if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
    return closed.every((c,i)=>c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)
     &&Number.isFinite(c.volumeBase??c.volumeContracts)&&(c.volumeBase??c.volumeContracts)>=0
-@@ -8329,11 +8503,124 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+@@ -8329,14 +8513,128 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   let source=record?.source;
   for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
    if(rows.length||!recover)break;
@@ -404,7 +421,7 @@ index 32feafc..5660b14 100644
 +  const venue=String(sample?.venue??'').trim().toUpperCase();
 +  if(!venue||seenVenues.has(venue)||sample.status!=='ok')continue;
 +  const {tradeAgeSeconds:age,flow}=sample;
-+  if(!Number.isFinite(age)||age<0||age>=10||
++  if(!Number.isFinite(age)||age<0||!(depthAge>=0&&age*1000+depthAge<10000)||
 +     !Number.isFinite(flow?.buyUsdt)||flow.buyUsdt<0||
 +     !Number.isFinite(flow?.sellUsdt)||flow.sellUsdt<0||flow.buyUsdt+flow.sellUsdt<=0)continue;
 +  seenVenues.add(venue);
@@ -417,8 +434,9 @@ index 32feafc..5660b14 100644
 + const potential=rr(worst),distance=Math.max(row.entryLow-price,price-row.entryHigh,0);
 + const stage=distance===0?2:distance<=.3*row.atr15?1:0;
 + const checks={
-+  '新机会时段与结构有效期':row.session==='ENTRY'&&Date.parse(row.expiresAt)>now&&AlphaIntraday.intradaySession(Date.parse(row.structureAt)+900000)==='ENTRY',
++  '新机会时段与结构有效期':row.session==='ENTRY'&&AlphaIntraday.intradaySession(now)==='ENTRY'&&Date.parse(row.expiresAt)>now&&AlphaIntraday.intradaySession(Date.parse(row.structureAt)+900000)==='ENTRY',
 +  '欧易独立成交及盘口':quote.ready&&quote.independent,
++  '欧易点差及最近成交偏离可执行':quote.ready&&AlphaDeskDecision.executableDeskSpread(quote),
 +  '资金费用来源':funding?.status==='ok'&&Number.isFinite(funding.ratePct),
 +  '第一目标区间最差净RR≥2':potential>=2,
 +  '新鲜独立深度':book?.arrivalRecheck?.passed===true&&depthAge>=0&&depthAge<10000,
@@ -432,7 +450,7 @@ index 32feafc..5660b14 100644
 + const cvd=tape?.status==='sampled'&&tapeAge>=0&&tapeAge<=75000&&buckets.length===15&&buckets.every((v,i)=>v.at===start+i*60000&&Number.isFinite(v.buy)&&v.buy>=0&&Number.isFinite(v.sell)&&v.sell>=0)&&sign*delta>0;
 + if(!cvd)pending.push('OKX 同期15分钟主动成交差采样');
 + const oiPeriod=asset?.capitalFlow?.periods?.['15m'],oi=oiPeriod?.closedQuarterOi;
-+ if(row.id==='DT03'&&!(oiPeriod?.status==='ok'&&Date.parse(oi?.startAt)===start&&Date.parse(oi?.endAt)===closed&&Number.isFinite(oi?.changePct)&&oi.changePct>0))pending.push('同期OI增加');
++ if(row.id==='DT03'&&!(oiPeriod?.status==='ok'&&Date.parse(oi?.startAt)===start&&Date.parse(oi?.endAt)===closed&&oi?.unit==='contracts'&&Number.isFinite(oi.changePct)&&oi.changePct>0))pending.push('同期OI增加');
 + if(row.id==='DT05'&&(equity!==sign||btcSide!==row.direction))pending.push('美股指数与BTC环境确认');
 + const observable=checks['新机会时段与结构有效期']&&checks['欧易独立成交及盘口']&&checks['资金费用来源']&&potential>=2;
 + const qualified=observable&&stage===2&&!pending.length;
@@ -491,20 +509,31 @@ index 32feafc..5660b14 100644
 +}
  async function recordDeskMarketScan(owner,snapshot){
   if(!owner.ctx.storage?.transaction)return;
-  const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
-@@ -8348,29 +8635,167 @@ async function recordDeskMarketScan(owner,snapshot){
+- const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
++ const sampleAt=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
+  // Public snapshots intentionally contain only 24 bars. Read the already
+  // collected durable history for RSI/pivots, without increasing API payloads.
+  const assets={};
+@@ -8344,33 +8642,172 @@ async function recordDeskMarketScan(owner,snapshot){
+   const timeframes={...asset.timeframes};
+   await Promise.all(['15m','1h','4h'].map(async tf=>{
+    if(tf==='1h'||symbol==='ZECUSDT'){
+-    const bars=await deskClosedBars(owner,symbol,now,true,tf);
++    const bars=await deskClosedBars(owner,symbol,sampleAt,true,tf);
      if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
     }
     const envelope=await storage.get(structureRecordKey(symbol,tf)),record=envelope?.value;
 -   if(record&&structureRecordUsable(record,tf,now))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-80).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
-+   if(record&&structureRecordUsable(record,tf,now))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-145).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
++   if(record&&structureRecordUsable(record,tf,sampleAt))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-145).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
    }));assets[symbol]={timeframes};
   }));
-  const report=AlphaDeskMarket.scanMarket({assets},now);
-+ const shapes=Object.entries(assets).flatMap(([symbol,asset])=>AlphaIntraday.intradaySetups(symbol.replace(/USDT$/,''),asset.timeframes,now));
-+ const equity=shapes.some(r=>r.session==='ENTRY'&&r.id==='DT05'&&r.eventKey)?await openingEquityDirection(owner,now):0;
+- const report=AlphaDeskMarket.scanMarket({assets},now);
++ const report=AlphaDeskMarket.scanMarket({assets},sampleAt);
++ const shapes=Object.entries(assets).flatMap(([symbol,asset])=>AlphaIntraday.intradaySetups(symbol.replace(/USDT$/,''),asset.timeframes,sampleAt));
++ const equity=shapes.some(r=>r.session==='ENTRY'&&r.id==='DT05'&&r.eventKey)?await openingEquityDirection(owner,Date.now()):0;
 + const btcSide=shapes.find(r=>r.asset==='BTC')?.direction;
 + const tapes=Object.fromEntries(await Promise.all(['BTC','ZEC'].map(async asset=>[asset,await storage.get('desk:v2:tape:'+asset+':OKX')])));
++ const now=Date.now();
 + report.personalIntraday=shapes.map(row=>reviewPersonalSetup(row,snapshot.assets[row.asset+'USDT'],now,tapes[row.asset],equity,btcSide));
   await storage.transaction(async tx=>{
 +  await deskPriceAlerts(tx,snapshot,now);
@@ -667,7 +696,7 @@ index 32feafc..5660b14 100644
     let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
     await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id?r:{...r,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
    }
-@@ -8385,11 +8810,12 @@ async function deskLedgerStatistics(owner){
+@@ -8385,11 +8822,12 @@ async function deskLedgerStatistics(owner){
   for(let page=0;page<100;page++){
    const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
    const entries=[...batch.entries()];
@@ -682,7 +711,7 @@ index 32feafc..5660b14 100644
    superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
   if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
   return value;
-@@ -8401,13 +8827,61 @@ async function deskJournal(owner,before=null){
+@@ -8401,13 +8839,61 @@ async function deskJournal(owner,before=null){
  }
  async function deskOperations(owner){
   const storage=owner.ctx.storage;const [settings,journal,alerts,tapes,health,marketScanner]=await Promise.all([deskSettings(owner),deskJournal(owner),storage.get(DESK_ALERT_KEY),storage.list({prefix:'desk:v2:tape:'}),storage.get('desk:v2:health'),storage.get('desk:v2:market-scanner')]);
@@ -745,7 +774,7 @@ index 32feafc..5660b14 100644
   if(!value||!['enable','pause','test-notification','confirm-receipt','history'].includes(value.action))return {status:400,body:{error:'UNKNOWN_DESK_ACTION'}};
   if(value.action==='history'){
    if(value.before&&(!String(value.before).startsWith(DESK_JOURNAL_PREFIX)||String(value.before).length>200))return {status:400,body:{error:'INVALID_HISTORY_CURSOR'}};
-@@ -8478,7 +8952,7 @@ async function captureDeskPlans(owner,result,snapshot){
+@@ -8478,7 +8964,7 @@ async function captureDeskPlans(owner,result,snapshot){
      owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
      await tx.put(key,AlphaDeskAutonomy.createRecord(plan,now));await tx.put(pointer,key);await tx.put(eventPointer,key);if(setupPointer)await tx.put(setupPointer,key);active.push(key);await tx.put(DESK_ACTIVE_KEY,active);
      if(settings.enabled)await deskQueueAlert(tx,'PLAN:'+plan.id,'聚流｜'+plan.asset+' 正式模拟计划',
@@ -754,7 +783,7 @@ index 32feafc..5660b14 100644
      return plan;
     });
     if(settings.enabled&&keepWatching)await DeskBridge.discover(owner,keepWatching);
-@@ -8504,6 +8978,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+@@ -8504,6 +8990,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
     const updated=AlphaDeskAutonomy.advance(old,quotes[old.plan.asset],Date.now(),reviewed);
     // Persist the lifecycle transition and its notification in the same transaction.
     await storage.transaction(async tx=>{
@@ -762,7 +791,7 @@ index 32feafc..5660b14 100644
      const material=updated.status!==old.status || updated.gaps!==old.gaps || updated.uncertain!==old.uncertain;
      const elapsed=Date.parse(updated.lastQuoteAt)-Date.parse(saved.lastQuoteAt);
      if(material || (updated.lastQuoteAt!==saved.lastQuoteAt && (!saved.lastQuoteAt || elapsed>=(old.status==='OPEN'?10000:60000))))await tx.put(key,updated);
-@@ -8519,7 +8994,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+@@ -8519,7 +9006,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
     if(updated.status!==old.status||updated.uncertain!==old.uncertain)owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
     if(['WAITING','OPEN'].includes(updated.status)){next.push(key);owner.deskLastQuote.set(key,updated.lastQuoteAt);}else owner.deskLastQuote.delete(key);
    }
