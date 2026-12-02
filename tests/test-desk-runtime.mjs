@@ -5,6 +5,7 @@ const f=fixture(),at=n=>new Date(n).toISOString();
 const state=new Map();
 const storage={get:async k=>structuredClone(state.get(k)),put:async(k,v)=>state.set(k,structuredClone(v)),transaction:async fn=>fn(storage),list:async({prefix,reverse=false,limit=100,end})=>new Map([...state].filter(([k])=>k.startsWith(prefix)&&(!end||k<end)).sort(([a],[b])=>reverse?b.localeCompare(a):a.localeCompare(b)).slice(0,limit))};
 const owner={ctx:{storage},env:{}};
+f.advance(Date.parse('2026-10-02T13:45:00Z')-f.now());
 const now=f.now();
 const quote=(price=100)=>({status:'ok',source:'OKX_USDT_PERPETUAL',priceType:'LAST_TRADE_PLUS_REAL_BOOK',last:price,bid:price-.01,ask:price,lastTradeTimestamp:at(f.now()),bookTimestamp:at(f.now()),exchangeTimestamp:at(f.now())});
 let price=100,pushes=0,fail=true;
@@ -117,6 +118,27 @@ await api.market(zecOwner,{assets:{ZECUSDT:{timeframes:{}}}});
 const zecFrames=state.get('desk:v2:market-scanner').frames.filter(f=>f.asset==='ZEC');
 assert.equal(zecFrames.length,3);assert.ok(zecFrames.every(f=>!f.reason&&f.source==='OKX_USDT_PERPETUAL'));
 
+// Short histories remain available to other scanners while DT03 recovers.
+for(const symbol of ['BTCUSDT','ZECUSDT']){
+ const end=Math.floor(f.now()/900000)*900000;
+ const bars=n=>Array.from({length:n},(_,i)=>({...history[0],ts:at(end-(n-i)*900000)}));
+ let gateReads=0;
+ f.c.shortFeed=async()=>bars(80);
+ f.c.deepFeed=async()=>bars(++gateReads===1?70:145);
+ runInContext('fetchOkxStructureCandles=shortFeed;fetchGateStructureCandles=deepFeed;',f.c);
+ const owner={ctx:{storage:{get:async()=>undefined}}};
+ const sample=async offset=>hourly(owner,symbol,f.now()+offset,true,'15m');
+ const shallow=await sample(0);
+ assert.equal(shallow.length,80);
+ assert.equal(shallow[0].source,'OKX_USDT_PERPETUAL');
+ await sample(1000);
+ assert.equal(gateReads,1);
+ const deep=await sample(60000);
+ assert.equal(deep.length,145);
+ assert.equal(deep[0].source,'GATE_USDT_PERPETUAL');
+ await sample(61000);
+ assert.equal(gateReads,2);
+}
 // A previous installation can have both assets in its watch and paper queues.
 const migration = runInContext('retireEtherMonitoring',f.c);
 const previousStore = new Map([
@@ -147,3 +169,116 @@ const once=JSON.stringify([...previousStore]);
 await migration(migratedStorage);
 assert.equal(JSON.stringify([...previousStore]),once);
 console.log('PASS retired ETH never repriced or pushed; BTC watches and settled history preserved across restart');
+
+// A transient outage must not deliver yesterday's opportunity on recovery.
+const staleAt=at(f.now()-3600000);
+state.set('desk:v2:alerts',[{id:'MARKET:BTC:15m:old',status:'FAILED',nextAt:0,delivery:{events:[{asset:'BTC',timeframe:'15m',kind:'RANGE_VOLUME_SHOCK',confirmedAt:staleAt,evidence:{}}]}},{id:'DT:BTC:old:3',status:'FAILED',nextAt:0,delivery:{key:'missing',stage:3,expiresAt:staleAt}}]);
+const beforeStale=pushes;
+await api.flush(owner);
+assert.equal(pushes,beforeStale);
+assert(state.get('desk:v2:alerts').every(r=>r.status==='SUPPRESSED'));
+console.log('PASS stale market and withdrawn personal opportunities cannot retry into Bark');
+const prefs=runInContext('({preference:deskPreference,prices:deskPriceAlerts})',f.c);
+assert.equal(await prefs.preference(owner,{action:'sleep-window',start:'24:18',end:'08:00',extreme:'no'}),400);
+assert.equal(await prefs.preference(owner,{action:'sleep-window',start:'23:30',end:'07:15',extreme:'no'}),200);
+const priceRule={action:'add-price',asset:'BTC',side:'above',price:'101',night:'yes'};
+await prefs.preference(owner,priceRule);await prefs.preference(owner,priceRule);
+assert.equal(state.get('desk:v2:automation').priceRules.length,1);
+for(const value of [100,102,103]){
+ f.advance(1000);
+ await prefs.prices(storage,{assets:{BTCUSDT:{ticker:quote(value)}}},f.now());
+}
+assert.equal(state.get('desk:v2:alerts').filter(row=>row.id.startsWith('PRICE:')).length,1);
+console.log('PASS authenticated preference validation and one-shot independent OKX crossing');
+
+const gate=runInContext('deskAlertSuppression',f.c);
+const open=Date.parse('2026-11-29T13:30:00Z'), cutoff=open+90*60000;
+const opportunity={id:'PLAN:BTC',delivery:{eventAt:at(open),expiresAt:at(cutoff+60000)}};
+for(const id of ['PLAN:BTC','NEAR:ZEC']){
+ const msg={...opportunity,id};
+ assert.equal(gate(msg,cutoff-1,{},null),null);
+ assert.ok(gate(msg,cutoff,{},null));
+ assert.ok(gate({...msg,delivery:{...msg.delivery,eventAt:at(open-1)}},open,{},null));
+ assert.ok(gate({id},open,{},null));
+}
+const dt={id:'DT:B:3',delivery:{key:'B',stage:3,tradeAt:at(open),bookAt:at(open),expiresAt:at(cutoff)}};
+const marketState={personalActive:{B:{stage:3,quote:{tradeAt:at(open),bookAt:at(open)}}}};
+assert.equal(gate(dt,open+10000,{},marketState),null);
+for(const t of [undefined,at(open-1),at(open+11000)]){
+ assert.ok(gate({...dt,delivery:{...dt.delivery,tradeAt:t}},open+10000,{},marketState));
+}
+assert.ok(gate(dt,open,{}, {personalActive:{B:{stage:3,quote:{bookAt:at(open)}}}}));
+// A provider call that crosses 23:00 must not release the next queued plan.
+f.advance(cutoff-100-f.now());
+let delayedSends=0;
+f.c.delayedPush=async()=>{delayedSends++;f.advance(150);return {sent:true};};
+runInContext('sendBark=delayedPush',f.c);
+state.set('desk:v2:alerts',['first','second'].map(id=>({...opportunity,id:'PLAN:'+id,status:'PENDING',attempts:0,nextAt:0})));
+await api.flush(owner);
+assert.equal(delayedSends,1);
+assert.deepEqual(state.get('desk:v2:alerts').map(row=>row.status),['ACCEPTED','SUPPRESSED']);
+const closeTime=cutoff+30*60000;
+for(const id of ['ENTRY:paper','OUTCOME:paper']){
+ assert.ok(gate({id,createdAt:at(open)},open+300000,{},null));
+ assert.ok(gate({id,createdAt:at(closeTime)},closeTime,{},null));
+ assert.ok(gate({id},open,{},null));
+}
+assert.ok(gate({id:'ENTRY:paper',createdAt:at(cutoff-50)},cutoff,{},null));
+assert.equal(gate({id:'OUTCOME:paper',createdAt:at(cutoff-50)},cutoff,{},null),null);
+f.advance(closeTime-f.now());
+const ticket=structuredClone(state.get([...state.keys()].find(k=>k.startsWith('desk:v2:journal:')&&state.get(k)?.plan?.id===plan.id)));
+ticket.plan={...plan,personalIntraday:true,sessionEndAt:at(closeTime)};
+ticket.status='OPEN';ticket.lastQuoteAt=at(closeTime-1000);ticket.uncertain=false;
+state.set('close-ticket',ticket);state.set('desk:v2:active',['close-ticket']);
+state.set('desk:v2:alerts',[]);
+await api.tick(owner);
+assert.equal(state.get('close-ticket').status,'TIME_EXIT');
+const endNotice=state.get('desk:v2:alerts').find(r=>r.id.startsWith('SESSION_END:'));
+assert.ok(endNotice,'paper settlement and closing reminder survive either scheduling order');
+await api.market(owner,snapshot);
+assert.equal(state.get('desk:v2:alerts').filter(r=>r.id===endNotice.id).length,1);
+assert.equal(gate(endNotice,closeTime+299999,{},null),null);
+assert.ok(gate(endNotice,closeTime+300000,{},null));
+console.log('PASS session-end notice survives paper settlement; stale, quiet-hour and crossed-cutoff paper notices suppressed');
+// A scanner may register a new ticket while the ledger is awaiting a quote.
+state.set('close-ticket',{...ticket,status:'OPEN'});
+state.set('desk:v2:active',['close-ticket']);
+f.c.insertDuringQuote=async()=>{
+ state.set('desk:v2:active',['close-ticket','new-scan-ticket']);
+ return quote(price);
+};
+runInContext('deskDirectQuote=insertDuringQuote',f.c);
+await api.tick(owner);
+assert.deepEqual(Array.from(state.get('desk:v2:active')),['new-scan-ticket']);
+// The operations endpoint exposes persistent signal counts independently of paper fills.
+const counter=runInContext('deskSignalCounts',f.c);
+const event={asset:'ZEC',id:'DT04',eventKey:'ZEC:separate',stage:3,expiresAt:at(f.now()+900000)};
+state.set('desk:v2:market-scanner',{signalCountState:counter(null,[event],f.now())});
+const afterRestart=await api.read({ctx:{storage},env:{}});
+assert.equal(afterRestart.marketScanner.signalStatistics.byStrategy.ZEC.DT04.conditionsMet,1);
+assert.equal(afterRestart.marketScanner.signalStatistics.byAsset.ZEC.observations,1);
+assert.equal('signalCountState' in afterRestart.marketScanner,false);
+
+// Aggregate simultaneous Gate risk observations once. A newly affected side
+// can escalate within cooldown, including when the event contains fewer flags.
+f.advance(Date.parse('2026-10-03T05:00:00Z')-f.now());
+state.delete('desk:v2:market-scanner');
+state.set('desk:v2:automation',{enabled:true});
+state.set('desk:v2:alerts',[]);
+const riskFeed=(flags)=>({assets:{BTCUSDT:{timeframes:{},capitalFlow:{periods:{'5m':{
+ riskObservation:{confirmedAt:at(f.now()),baselineBuckets:20,flags:flags.map(name=>({name,value:10,threshold:5}))}
+}}}}}});
+const scanRisk=async flags=>api.market(owner,riskFeed(flags));
+const notices=()=>state.get('desk:v2:alerts').filter(row=>row.id.startsWith('MARKET:BTC:NEUTRAL:'));
+await scanRisk(['OI_CHANGE_PCT','LONG_LIQ_USD']);
+await scanRisk(['OI_CHANGE_PCT','LONG_LIQ_USD']);
+assert.equal(notices().length,1);
+assert.match(notices()[0].body,/Gate 单所永续/);
+assert.equal(gate(notices()[0],f.now()+301000,{},null),'MARKET_EVENT_EXPIRED_OR_MUTED');
+f.advance(300000);
+await scanRisk(['OI_CHANGE_PCT','LONG_LIQ_USD']);
+assert.equal(notices().length,1);
+f.advance(300000);
+await scanRisk(['SHORT_LIQ_USD']);
+assert.equal(notices().length,2);
+assert.equal(notices()[0].delivery.events[0].executionPermission,false);

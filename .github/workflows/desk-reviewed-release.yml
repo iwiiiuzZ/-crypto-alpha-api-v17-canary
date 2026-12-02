@@ -22,6 +22,11 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Verify exact reviewed source and owner release intent
         run: node --input-type=module -e "import {isAuthorizedOwnerRelease} from './ops/desk-owner-release.mjs'; if(!isAuthorizedOwnerRelease())process.exit(1)"
+      - name: Archive and validate current desk state
+        uses: ./.github/actions/desk-state-backup
+        with:
+          cloudflare-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          scanner-token: ${{ secrets.SCANNER_TOKEN }}
       - name: Test, preserve state, publish and verify runtime
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

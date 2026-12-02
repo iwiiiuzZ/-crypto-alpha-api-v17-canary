@@ -59,6 +59,7 @@ export function advance(record, quote, now, reviewPassed=false) {
     if(entry>=p.low&&entry<=p.high&&reviewPassed){r.status='OPEN';r.entry={price:entry,at:quote.bookAt,modelReviewAt:iso(now),basis:'规则模型模拟入场；新闻/实际成本终审未替代人工'};emit('PAPER_ENTRY',{price:entry});}
     return r;
   }
+  if(p.personalIntraday && now>=Date.parse(p.sessionEndAt))return close('TIME_EXIT','北京时间23:30结束日内模拟交易',exit);
   if(now-Date.parse(r.entry.at)>14*86400000)return close('TIME_EXIT','模拟持有满14天，按当前对手价退出',exit);
   // Respect the nearest frozen structural protection; never move it to manufacture reward/risk.
   if(long?exit<=p.invalidation:exit>=p.invalidation)return close('LOSS','触及冻结保护/止损；检查结构失效、执行成本与环境',exit);
@@ -66,23 +67,39 @@ export function advance(record, quote, now, reviewPassed=false) {
   return r;
 }
 export function statistics(rows) {
-  const closed=rows.filter(r=>['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
+  const closed=rows.filter(r=>!r.uncertain&&['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
   const values=closed.map(r=>r.exit.netR),wins=values.filter(x=>x>0),losses=values.filter(x=>x<0);
   let equity=0,peak=0,maxDrawdownR=0;for(const r of [...closed].sort((a,b)=>Date.parse(a.closedAt)-Date.parse(b.closedAt))){equity+=r.exit.netR;peak=Math.max(peak,equity);maxDrawdownR=Math.max(maxDrawdownR,peak-equity);}
-  return {policy:POLICY,sampleSize:closed.length,wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
-    averageNetR:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
+  const average=sample=>sample.length?sample.reduce((sum,r)=>sum+r,0)/sample.length:null;
+  return {policy:POLICY,ledgerType:'PAPER',sampleSize:closed.length,
+    paperEntries:rows.filter(r=>r.entry||r.status==='OPEN'||finite(r.exit?.netR)).length,
+    targetExits:closed.filter(r=>r.status==='WIN').length,
+    stopExits:closed.filter(r=>r.status==='LOSS').length,
+    timeExits:closed.filter(r=>r.status==='TIME_EXIT').length,
+    invalidations:rows.filter(r=>r.status==='INVALIDATED').length,
+    averageWinningR:average(wins),averageLosingR:average(losses),netExpectancyR:average(values),wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
+    averageNetR:average(values),profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
     maxDrawdownR,unresolved:rows.filter(r=>r.status==='UNRESOLVED'||r.uncertain).length,waiting:rows.filter(r=>r.status==='WAITING').length,open:rows.filter(r=>r.status==='OPEN').length,
     notEntered:rows.filter(r=>['EXPIRED','INVALIDATED','MISSED','SUPERSEDED'].includes(r.status)).length,
     limitation:'规则模型前向模拟；报价采样不能证明中间未触线，不是实盘胜率；多方案有相关性，不能视为组合收益'};
 }
 export function ingestTape(previous, venue, now) {
   const old=previous||{ids:[],buckets:[],segments:0};
-  if(venue.status!=='ok'||!venue.tradeFresh)return {...old,status:'unavailable',checkedAt:iso(now)};
-  const seen=new Set(old.ids),fresh=venue.trades.filter(t=>!seen.has(String(t.id)));
+  const sampledAt=old.sampledAt ?? (old.status==='sampled' ? old.checkedAt : null);
+  if(venue.status!=='ok'||!venue.tradeFresh||!venue.trades?.length)
+    return {...old,status:'unavailable',checkedAt:iso(now),sampledAt};
+  const seen=new Set(old.ids);
+  const batchIds=new Set();
+  const fresh=venue.trades.filter(trade=>{
+    const id=String(trade.id);
+    if(batchIds.has(id))return false;
+    batchIds.add(id);
+    return !seen.has(id);
+  });
   const overlap=venue.trades.some(t=>seen.has(String(t.id)));
-  const gap=old.checkedAt&&(!overlap||now-Date.parse(old.checkedAt)>75000);
+  const gap=old.buckets.length>0 && (!overlap||!sampledAt||now-Date.parse(sampledAt)>75000);
   const buckets=new Map((gap?[]:old.buckets).filter(b=>b.at>=now-4*3600000).map(b=>[b.at,{...b}]));
   for(const t of fresh){const at=Math.floor(t.ts/60000)*60000;const b=buckets.get(at)||{at,buy:0,sell:0,count:0,first:t.price,last:t.price};b[t.side]+=t.notional;b.count++;b.last=t.price;buckets.set(at,b);}
-  return {status:'sampled',checkedAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:venue.trades.map(t=>String(t.id)),buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
+  return {status:'sampled',checkedAt:iso(now),sampledAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:[...batchIds],buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
     segments:old.segments+(gap?1:0),overlap:!!overlap,continuousCoverageVerified:false,limitation:'后台 REST 去重采样；不是全量逐笔。缺口重启累计区间'};
 }

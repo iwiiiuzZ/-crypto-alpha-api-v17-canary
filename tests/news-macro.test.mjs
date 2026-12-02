@@ -106,7 +106,7 @@ test("official Treasury daily yields have dates, changes and explicit non-live c
  assert.equal(yields.change10yBp,-7);
  assert.equal(yields.intraday,false);
  assert.equal(yields.tradeDirection,null);
- assert.match(treasuryDailyUrl(Date.parse('2027-01-03T00:00:00Z')),/2027\/all/);
+ assert.equal(new URL(treasuryDailyUrl()).hostname,'home.treasury.gov');
  const context=newsContextSummary({US_TREASURY_YIELD_DAILY:{status:'ok',fetchedAt:new Date(now).toISOString(),yieldCurve:yields}},now);
  assert.equal(context.coverage.US2Y,'OFFICIAL_DAILY_REFERENCE_NOT_LIVE');
  assert.equal(context.coverage.US10Y,'OFFICIAL_DAILY_REFERENCE_NOT_LIVE');
@@ -127,7 +127,10 @@ test("Treasury official daily 2Y/10Y parser labels observations as non-intraday"
   assert.equal(parsed.cadence,"OFFICIAL_DAILY");
   assert.equal(parsed.intraday,false);
   assert.equal(parsed.tradeDirection,null);
-  assert.match(treasuryDailyUrl(now),/2026/);
+  assert.ok(treasuryDailyUrl().endsWith('/current-month/par-yield-curve/csv/current-month.csv'));
+  const first=parseTreasuryDailyCsv('Date,"2 Yr","10 Yr"\n12/01/2026,4.84,5.06',Date.UTC(2026,11,2));
+  assert.equal(first.previousAsOf,null);
+  assert.equal(first.change10yBp,null);
 });
 test("Treasury daily parser rejects stale, future, invalid and missing observations",()=>{
   const now=Date.UTC(2026,9,30,12);

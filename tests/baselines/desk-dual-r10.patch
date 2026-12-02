@@ -1,0 +1,926 @@
+diff --git a/main-v188.js b/main-v188.js
+index 32feafc..81aa9a2 100644
+--- a/main-v188.js
++++ b/main-v188.js
+@@ -79,7 +79,7 @@ function createDeskAiBridge() {
+ }
+ 
+ const DeskAiBridge=createDeskAiBridge();
+-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r9";
++const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r10";
+ const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
+ const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
+ const API_VERSION = "7.6.0";
+@@ -1246,8 +1246,6 @@ const MACRO_REFERENCE_SOURCES=Object.freeze([
+  {id:'US_INITIAL_CLAIMS',url:'https://fred.stlouisfed.org/series/ICSA',type:'claims',series:'ICSA'},
+  {id:'US_CONTINUED_CLAIMS',url:'https://fred.stlouisfed.org/series/CCSA',type:'claims',series:'CCSA'},
+  {id:'IBIT_HOLDINGS',url:'https://www.ishares.com/us/products/333011/ishares-bitcoin-trust-etf/latest-holdings.csv',type:'issuer',fund:'IBIT'},
+- {id:'ETHA_HOLDINGS',url:'https://www.ishares.com/us/products/337614/ishares-ethereum-trust-etf/latest-holdings.csv',type:'issuer',fund:'ETHA'},
+- {id:'OKX_ETH_OPTIONS',url:'https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=ETH-USD',type:'option',asset:'ETH'},
+  {id:'OKX_BTC_OPTIONS',url:'https://www.okx.com/api/v5/public/open-interest?instType=OPTION&instFamily=BTC-USD',type:'option',asset:'BTC'}
+ ]);
+ async function collectMacroReferences({fetcher=fetch,now=Date.now,selectedIds=null}={}){
+@@ -1281,11 +1279,11 @@ function summarizeMacroReferences(saved,now=Date.now()){
+    fetchedAt:r?.fetchedAt||null,lastAttemptAt:r?.lastAttemptAt||null,lastSuccessAt:r?.lastSuccessAt||null,nextAttemptAt:r?.nextAttemptAt?new Date(r.nextAttemptAt).toISOString():null,httpStatus:r?.httpStatus??null,
+    revision:r?.revision||null,transport:r?.transport||'DIRECT',directHttpStatus:r?.directHttpStatus??null,data:fresh?r.data:null};
+  });
+- return{revision:MACRO_REFERENCE_REVISION,checkedAt:new Date(now).toISOString(),sourceCount:6,availableCount:rows.filter(r=>r.status==='ok').length,sources:rows,dxy:{status:'NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED'},
++ return{revision:MACRO_REFERENCE_REVISION,checkedAt:new Date(now).toISOString(),sourceCount:rows.length,availableCount:rows.filter(r=>r.status==='ok').length,sources:rows,dxy:{status:'NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED'},
+   scope:'REFERENCE_CONTEXT_NOT_NEW_TRADE_OR_NOTIFICATION_GATE',allMarketCoverage:false,latestEconomicPublicationVerified:false,tradeDirection:null,openNowAllowed:false};
+ }
+ function macroReferenceReceipts(summary,consumedAt){
+- return{revision:summary?.revision||MACRO_REFERENCE_REVISION,consumedAt,sources:(summary?.sources||[]).map(r=>({source:r.id,status:r.status,fetchedAt:r.fetchedAt,dataAsOf:r.data?.asOf||r.data?.weekEnding||null,reason:r.reason||null,transport:r.transport||'DIRECT',directHttpStatus:r.directHttpStatus??null})),scope:'SCANNER_CONSUMED_REFERENCE_CONTEXT_NOT_ECONOMIC_EVENT_CONFIRMATION'};
++ return{revision:summary?.revision||MACRO_REFERENCE_REVISION,consumedAt,sources:(summary?.sources||[]).filter(r=>MACRO_REFERENCE_SOURCES.some(s=>s.id===r.id)).map(r=>({source:r.id,status:r.status,fetchedAt:r.fetchedAt,dataAsOf:r.data?.asOf||r.data?.weekEnding||null,reason:r.reason||null,transport:r.transport||'DIRECT',directHttpStatus:r.directHttpStatus??null})),scope:'SCANNER_CONSUMED_REFERENCE_CONTEXT_NOT_ECONOMIC_EVENT_CONFIRMATION'};
+ }
+ async function refreshMacroReferenceCache(owner,{fetcher=fetch,now=Date.now,collect=collectMacroReferences}={}){
+  if(owner.macroReferenceWork)return owner.macroReferenceWork;
+@@ -1293,15 +1291,18 @@ async function refreshMacroReferenceCache(owner,{fetcher=fetch,now=Date.now,coll
+   const storage=owner.ctx.storage,began=now(),saved=await storage.get(MACRO_REFERENCE_KEY)||{records:{}};
+   const envelope=await storage.get(CLAIMS_REFERENCE_RELAY_KEY);
+   const relay=envelope?.expiresAt>began?envelope.value:null;
+-  let relayChanged=false;
++  let cacheChanged=false;
++  for (const id of ['ETHA_HOLDINGS','OKX_ETH_OPTIONS']) {
++   if (Object.hasOwn(saved.records,id)) { delete saved.records[id]; cacheChanged=true; }
++  }
+   for(const spec of MACRO_REFERENCE_SOURCES.filter(s=>s.type==='claims')){
+    const r=relay?.records?.[spec.id],old=saved.records?.[spec.id];
+    if(r&&age(r.fetchedAt,began)>=-5000&&age(r.fetchedAt,began)<=CLAIMS_RELAY_MAX_AGE_MS&&(!old?.fetchedAt||Date.parse(r.fetchedAt)>Date.parse(old.fetchedAt))){
+     saved.records[spec.id]={id:spec.id,status:'ok',revision:MACRO_REFERENCE_REVISION,fetchedAt:r.fetchedAt,lastSuccessAt:r.fetchedAt,lastAttemptAt:old?.lastAttemptAt||r.fetchedAt,nextAttemptAt:old?.nextAttemptAt||0,
+-     transport:'AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY',directHttpStatus:old?.directHttpStatus??old?.httpStatus??null,httpStatus:200,data:parseClaimsHtml(r.body,{series:spec.series,now:began})};relayChanged=true;
++     transport:'AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY',directHttpStatus:old?.directHttpStatus??old?.httpStatus??null,httpStatus:200,data:parseClaimsHtml(r.body,{series:spec.series,now:began})};cacheChanged=true;
+    }
+   }
+-  if(relayChanged)await storage.put(MACRO_REFERENCE_KEY,saved);
++  if(cacheChanged)await storage.put(MACRO_REFERENCE_KEY,saved);
+   if(saved.leaseUntil>began)return summarizeMacroReferences(saved,began);
+   const due=MACRO_REFERENCE_SOURCES.filter(s=>{const r=saved.records?.[s.id];return !r||r.revision!==MACRO_REFERENCE_REVISION||(!(r.nextAttemptAt>began)&&(r.status!=='ok'||(r.transport==='AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY'&&age(r.fetchedAt,began)>CLAIMS_RELAY_MAX_AGE_MS)||age(r.lastAttemptAt,began)>=policy(s).refreshMs));});
+   if(!due.length)return summarizeMacroReferences(saved,began);
+@@ -1416,9 +1417,8 @@ const NEWS_SOURCES = [
+ ];
+ // Official Treasury end-of-day par yields; never substitute for live US2Y/US10Y quotes.
+ const TREASURY_DAILY_SOURCE={id:"US_TREASURY_YIELD_DAILY",seconds:21600,treasury:true};
+-function treasuryDailyUrl(now=Date.now()) {
+-  const year=new Date(now).getUTCFullYear();
+-  return "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"+year+"/all?type=daily_treasury_yield_curve&field_tdr_date_value="+year+"&page&_format=csv";
++function treasuryDailyUrl() {
++  return "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv";
+ }
+ function parseTreasuryDailyCsv(text,now=Date.now()) {
+   if(typeof text!=="string"||text.length>300000)throw new Error("TREASURY_CSV_INVALID_SIZE");
+@@ -1731,7 +1731,7 @@ async function coordinatedNewsContext(owner) {
+     const relayEnvelope=await owner.ctx.storage.get(BLS_RELAY_STATE_KEY);
+     const relay=Number.isFinite(relayEnvelope?.expiresAt)&&relayEnvelope.expiresAt>Date.now()?relayEnvelope.value?.records||{}:{};
+     owner.newsDeadlineAt=now+30000;
+-    const sources=[{id:"JIN10",seconds:60,jin10:true},...NEWS_SOURCES,{...TREASURY_DAILY_SOURCE,url:treasuryDailyUrl(now)},{id:"NYFED_CALENDAR",seconds:3600,nyfed:true}];let index=0;
++    const sources=[{id:"JIN10",seconds:60,jin10:true},...NEWS_SOURCES,{...TREASURY_DAILY_SOURCE,url:treasuryDailyUrl()},{id:"NYFED_CALENDAR",seconds:3600,nyfed:true}];let index=0;
+     const refresh=async s=>{
+       const old=records[s.id];
+       const alternative=relay[s.id];
+@@ -3479,7 +3479,10 @@ function gateStatsPoint(row, multiplier) {
+     markPrice,
+     buyUsd: Number.isFinite(markPrice) ? longTakerContracts * multiplier * markPrice : 0,
+     sellUsd: Number.isFinite(markPrice) ? shortTakerContracts * multiplier * markPrice : 0,
++    openInterestContracts: finite(row?.open_interest),
+     openInterestUsd: finite(row?.open_interest_usd),
++    hasLiquidations: [row?.long_liq_usd_new ?? row?.long_liq_usd, row?.short_liq_usd_new ?? row?.short_liq_usd]
++      .every(value => value != null && value !== "" && Number.isFinite(Number(value))),
+     longLiquidationUsd: Math.abs(finite(row?.long_liq_usd_new, finite(row?.long_liq_usd, 0))),
+     shortLiquidationUsd: Math.abs(finite(row?.short_liq_usd_new, finite(row?.short_liq_usd, 0))),
+     accountLongShortRatio: finite(row?.lsr_account),
+@@ -3491,6 +3494,36 @@ function gateStatsPoint(row, multiplier) {
+   };
+ }
+ 
++// Compare consecutive five-minute observations from this contract only.
++// Require the next timestamp before using a liquidation sample.
++function gateRiskObservation(points, now) {
++  const completedAt = Math.floor(now / 300000) * 300;
++  const window = points.filter(p => p.timestamp <= completedAt).slice(-23);
++  if (window.length !== 23 || window.at(-1).timestamp !== completedAt ||
++      window.some((p,i) => i && p.timestamp !== window[i-1].timestamp + 300)) return null;
++  const closed = window.slice(0,-1);
++  const changes = window.slice(2).map((p,i) => {
++    const prior = window[i+1].openInterestContracts;
++    return prior > 0 && p.openInterestContracts > 0 ? 100*(p.openInterestContracts/prior-1) : null;
++  });
++  const flags = [];
++  const compare = (name, values, minimum) => {
++    if (!values.every(Number.isFinite) || !Number.isFinite(minimum)) return;
++    const history = values.slice(0,-1).map(Math.abs).sort((a,b)=>a-b);
++    const threshold = Math.max(minimum, 1.5*history[Math.ceil(.95*history.length)-1]);
++    const latest = values.at(-1);
++    if (Math.abs(latest)>threshold) flags.push({name,value:latest,threshold});
++  };
++  compare('OI_CHANGE_PCT',changes,0.5);
++  const settlements=closed.slice(1);
++  if(settlements.every(p=>p.hasLiquidations && p.buyUsd+p.sellUsd>0)){
++    const turnover=settlements.slice(0,-1).map(p=>p.buyUsd+p.sellUsd).sort((a,b)=>a-b);
++    const floor=turnover[9]*.01;
++    compare('LONG_LIQ_USD',settlements.map(p=>p.longLiquidationUsd),floor);
++    compare('SHORT_LIQ_USD',settlements.map(p=>p.shortLiquidationUsd),floor);
++  }
++  return flags.length ? {confirmedAt:new Date(completedAt*1000).toISOString(),flags,baselineBuckets:20} : null;
++}
+ function aggregateGateStats(points, bars, label) {
+   const sample = points.slice(-bars);
+   if (!sample.length) return errorModule(`No Gate ${label} capital-flow samples`);
+@@ -3502,6 +3535,22 @@ function aggregateGateStats(points, bars, label) {
+   const lastOi = [...sample].reverse().find((point) => Number.isFinite(point.openInterestUsd))?.openInterestUsd;
+   const longLiquidationUsd = sample.reduce((sum, point) => sum + point.longLiquidationUsd, 0);
+   const shortLiquidationUsd = sample.reduce((sum, point) => sum + point.shortLiquidationUsd, 0);
++  // A rolling three-sample window moves every five minutes. Anchor DT03 to
++  // the quarter-hour close even when the scanner revisits it later.
++  let closedQuarterOi = null;
++  if (label === "15m") {
++    const end = Math.floor(Math.min(sample.at(-1).timestamp, Date.now() / 1000) / 900) * 900;
++    const quarter = points.filter(point => point.timestamp >= end - 900 && point.timestamp <= end);
++    if (quarter.length === 4 && quarter.every((point, i) =>
++        point.timestamp === end - 900 + i * 300 && Number.isFinite(point.openInterestContracts) && point.openInterestContracts > 0)) {
++      closedQuarterOi = {
++        startAt: new Date((end - 900) * 1000).toISOString(),
++        endAt: new Date(end * 1000).toISOString(),
++        unit: "contracts",
++        changePct: (quarter[3].openInterestContracts / quarter[0].openInterestContracts - 1) * 100
++      };
++    }
++  }
+   return {
+     status: "ok",
+     interval: label,
+@@ -3522,6 +3571,8 @@ function aggregateGateStats(points, bars, label) {
+     netLiquidationUsd: round(shortLiquidationUsd - longLiquidationUsd, 2),
+     startAt: Number.isFinite(sample[0].timestamp) ? new Date(sample[0].timestamp * 1000).toISOString() : null,
+     endAt: Number.isFinite(sample.at(-1).timestamp) ? new Date(sample.at(-1).timestamp * 1000).toISOString() : null,
++    ...(label === "15m" ? {closedQuarterOi} : {}),
++    ...(label === "5m" ? {riskObservation:gateRiskObservation(points,Date.now())} : {}),
+     openInterestReferenceAt: Number.isFinite(oiReference?.timestamp) ? new Date(oiReference.timestamp * 1000).toISOString() : null,
+     includesCurrentPartialBucket: true,
+   };
+@@ -7865,6 +7916,7 @@ function advance(record, quote, now, reviewPassed=false) {
+     if(entry>=p.low&&entry<=p.high&&reviewPassed){r.status='OPEN';r.entry={price:entry,at:quote.bookAt,modelReviewAt:iso(now),basis:'规则模型模拟入场；新闻/实际成本终审未替代人工'};emit('PAPER_ENTRY',{price:entry});}
+     return r;
+   }
++  if(p.personalIntraday && now>=Date.parse(p.sessionEndAt))return close('TIME_EXIT','北京时间23:30结束日内模拟交易',exit);
+   if(now-Date.parse(r.entry.at)>14*86400000)return close('TIME_EXIT','模拟持有满14天，按当前对手价退出',exit);
+   // Respect the nearest frozen structural protection; never move it to manufacture reward/risk.
+   if(long?exit<=p.invalidation:exit>=p.invalidation)return close('LOSS','触及冻结保护/止损；检查结构失效、执行成本与环境',exit);
+@@ -7872,24 +7924,40 @@ function advance(record, quote, now, reviewPassed=false) {
+   return r;
+ }
+ function statistics(rows) {
+-  const closed=rows.filter(r=>['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
++  const closed=rows.filter(r=>!r.uncertain&&['WIN','LOSS','TIME_EXIT'].includes(r.status)&&finite(r.exit?.netR));
+   const values=closed.map(r=>r.exit.netR),wins=values.filter(x=>x>0),losses=values.filter(x=>x<0);
+   let equity=0,peak=0,maxDrawdownR=0;for(const r of [...closed].sort((a,b)=>Date.parse(a.closedAt)-Date.parse(b.closedAt))){equity+=r.exit.netR;peak=Math.max(peak,equity);maxDrawdownR=Math.max(maxDrawdownR,peak-equity);}
+-  return {policy:POLICY,sampleSize:closed.length,wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
+-    averageNetR:values.length?values.reduce((a,b)=>a+b,0)/values.length:null,profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
++  const average=sample=>sample.length?sample.reduce((sum,r)=>sum+r,0)/sample.length:null;
++  return {policy:POLICY,ledgerType:'PAPER',sampleSize:closed.length,
++    paperEntries:rows.filter(r=>r.entry||r.status==='OPEN'||finite(r.exit?.netR)).length,
++    targetExits:closed.filter(r=>r.status==='WIN').length,
++    stopExits:closed.filter(r=>r.status==='LOSS').length,
++    timeExits:closed.filter(r=>r.status==='TIME_EXIT').length,
++    invalidations:rows.filter(r=>r.status==='INVALIDATED').length,
++    averageWinningR:average(wins),averageLosingR:average(losses),netExpectancyR:average(values),wins:wins.length,losses:losses.length,winRate:closed.length?wins.length/closed.length:null,
++    averageNetR:average(values),profitFactor:losses.length?wins.reduce((a,b)=>a+b,0)/Math.abs(losses.reduce((a,b)=>a+b,0)):null,
+     maxDrawdownR,unresolved:rows.filter(r=>r.status==='UNRESOLVED'||r.uncertain).length,waiting:rows.filter(r=>r.status==='WAITING').length,open:rows.filter(r=>r.status==='OPEN').length,
+     notEntered:rows.filter(r=>['EXPIRED','INVALIDATED','MISSED','SUPERSEDED'].includes(r.status)).length,
+     limitation:'规则模型前向模拟；报价采样不能证明中间未触线，不是实盘胜率；多方案有相关性，不能视为组合收益'};
+ }
+ function ingestTape(previous, venue, now) {
+   const old=previous||{ids:[],buckets:[],segments:0};
+-  if(venue.status!=='ok'||!venue.tradeFresh)return {...old,status:'unavailable',checkedAt:iso(now)};
+-  const seen=new Set(old.ids),fresh=venue.trades.filter(t=>!seen.has(String(t.id)));
++  const sampledAt=old.sampledAt ?? (old.status==='sampled' ? old.checkedAt : null);
++  if(venue.status!=='ok'||!venue.tradeFresh||!venue.trades?.length)
++    return {...old,status:'unavailable',checkedAt:iso(now),sampledAt};
++  const seen=new Set(old.ids);
++  const batchIds=new Set();
++  const fresh=venue.trades.filter(trade=>{
++    const id=String(trade.id);
++    if(batchIds.has(id))return false;
++    batchIds.add(id);
++    return !seen.has(id);
++  });
+   const overlap=venue.trades.some(t=>seen.has(String(t.id)));
+-  const gap=old.checkedAt&&(!overlap||now-Date.parse(old.checkedAt)>75000);
++  const gap=old.buckets.length>0 && (!overlap||!sampledAt||now-Date.parse(sampledAt)>75000);
+   const buckets=new Map((gap?[]:old.buckets).filter(b=>b.at>=now-4*3600000).map(b=>[b.at,{...b}]));
+   for(const t of fresh){const at=Math.floor(t.ts/60000)*60000;const b=buckets.get(at)||{at,buy:0,sell:0,count:0,first:t.price,last:t.price};b[t.side]+=t.notional;b.count++;b.last=t.price;buckets.set(at,b);}
+-  return {status:'sampled',checkedAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:venue.trades.map(t=>String(t.id)),buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
++  return {status:'sampled',checkedAt:iso(now),sampledAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:[...batchIds],buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
+     segments:old.segments+(gap?1:0),overlap:!!overlap,continuousCoverageVerified:false,limitation:'后台 REST 去重采样；不是全量逐笔。缺口重启累计区间'};
+ }
+ 
+@@ -8083,6 +8151,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+       return {...current,lastCheckAt:iso(now),...(verified?{lastQuoteVerifiedAt:iso(now)}:{}),reason};
+     });
+     if (Date.parse(plan.expiresAt) <= now) return end("EXPIRED", "入场事件到期");
++    if (!deskEntryWindow(plan.capturedAt,plan.expiresAt,now)) return keep("仅在北京时间新机会窗口进行到区提醒");
+     const first = planQuote(plan, firstTicker, now);
+     if (!first) return keep("真实成交与盘口待复核");
+     if (first.stopped) return end("INVALIDATED", "触及结构失效或止损");
+@@ -8092,7 +8161,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+       const baseline=(owner.deskVolatility||await storage.get("desk:v2:volatility"))?.[plan.asset];
+       const distance=Math.min(Math.abs(first.price-plan.low),Math.abs(first.price-plan.high));
+       if(baseline?.threshold>0&&now-Date.parse(baseline.checkedAt)<300000&&distance<=baseline.threshold*.1)
+-        await deskAlert(owner,"NEAR:"+plan.id+":"+plan.revision,plan.asset+"｜接近候选入场区", "距离候选区约 "+distance.toFixed(2)+"，接近阈值为2小时/4小时波动基线的10%。入场区 "+plan.low+"–"+plan.high+"，保护 "+plan.invalidation+"，止损 "+plan.stop+"，目标 "+plan.target+"。到位后仍须复核，非开仓许可。");
++        await deskAlert(owner,"NEAR:"+plan.id+":"+plan.revision,plan.asset+"｜接近候选入场区", "距离候选区约 "+distance.toFixed(2)+"，接近阈值为2小时/4小时波动基线的10%。入场区 "+plan.low+"–"+plan.high+"，保护 "+plan.invalidation+"，止损 "+plan.stop+"，目标 "+plan.target+"。到位后仍须复核，非开仓许可。",{expiresAt:plan.expiresAt,eventAt:plan.capturedAt});
+       return keep("等待欧易对手价进入净盈亏比合格区",true);
+     }
+     if (watch.pending?.nextAt > now || watch.lease?.until > now) return null;
+@@ -8124,7 +8193,9 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+       return update(storage,plan,row=>row.lease?.id===lease ? {...row,state:"ACTIVE",lease:null,delivery:null,
+         arrivedAt:null,reason:"跨所复核已过有效期，等待重新到区"} : null);
+     }
++    if(!deskEntryWindow(plan.capturedAt,plan.expiresAt,Date.now()))return end("EXPIRED","新机会提醒时段结束");
+     await deskPaperTick(owner,plan,lastTicker);
++    if(!deskEntryWindow(plan.capturedAt,plan.expiresAt,Date.now()))return end("EXPIRED","新机会提醒时段结束");
+     try {
+       const verified = await notify(owner, {
+         title: plan.asset + (plan.direction === "LONG" ? " 做多" : " 做空") + "｜已到区待终审",
+@@ -8249,11 +8320,120 @@ function buildDeskOpportunityScan(asset,btc) {
+   return {...audit,models:audit.models.map(model=>model.submodel===range.submodel?reviewed:model)};
+ }
+ 
++const AlphaIntraday = (() => {
++// A closed-bar setup can be reported without conferring execution permission.
++const quarter = 900000;
++const mean = values => values.reduce((sum,value)=>sum+value,0)/values.length;
++const high = bars => Math.max(...bars.map(bar=>bar.h));
++const low = bars => Math.min(...bars.map(bar=>bar.l));
++const models = ['DT01','DT02','DT03','DT04','DT05'];
++// NYSE regular-session holidays, https://www.nyse.com/trade/hours-calendars
++const closures = new Set(('2026-01-01 2026-01-19 2026-02-16 2026-04-03 2026-05-25 2026-06-19 2026-07-03 2026-09-07 2026-11-26 2026-12-25 2027-01-01 2027-01-18 2027-02-15 2027-03-26 2027-05-31 2027-06-18 2027-07-05 2027-09-06 2027-11-25 2027-12-24 2028-01-17 2028-02-21 2028-04-14 2028-05-29 2028-06-19 2028-07-04 2028-09-04 2028-11-23 2028-12-25').split(' '));
++const ny = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
++function intradaySession(now){
++ const date=new Date(now+28800000),minute=date.getUTCHours()*60+date.getUTCMinutes();
++ if(minute>=1290 && minute<1380)return 'ENTRY';
++ if(minute>=1380 && minute<1410)return 'MANAGE';
++ return minute===1410?'CLOSE':'MONITOR';
++}
++function validBars(frame,ms,now){
++ const rows=frame?.recentCandles?.filter(r=>r.confirmed===true && Date.parse(r.ts)+ms<=now)??[];
++ if(frame?.status!=='ok'||frame?.quality?.passed!==true||frame?.dataFreshness?.state==='stale-on-error'||Date.parse(rows.at(-1)?.ts)!==Math.floor(now/ms)*ms-ms)return [];
++ return rows.every((r,i)=>[r.o,r.c,r.h,r.l,r.volume].every(Number.isFinite)&&r.l>0&&r.volume>=0&&r.l<=Math.min(r.o,r.c)&&r.h>=Math.max(r.o,r.c)&&(!i||Date.parse(r.ts)-Date.parse(rows[i-1].ts)===ms))?rows:[];
++}
++function trend(rows){
++ if(rows.length<12)return 0;
++ const prior=rows.slice(-12,-6),recent=rows.slice(-6);
++ return high(recent)>high(prior)&&low(recent)>low(prior)?1:high(recent)<high(prior)&&low(recent)<low(prior)?-1:0;
++}
++function compression(rows){
++ if(rows.length<120)return null;
++ const tr=rows.map((r,i)=>Math.max(r.h-r.l,Math.abs(r.h-(rows[i-1]?.c??r.o)),Math.abs(r.l-(rows[i-1]?.c??r.o))));
++ const atr=tr.map((_,i)=>i>=13?mean(tr.slice(i-13,i+1)):null);
++ const widths=rows.slice(19).map((_,i)=>{const closes=rows.slice(i,i+20).map(r=>r.c),m=mean(closes);return 4*Math.sqrt(mean(closes.map(c=>(c-m)**2)))/Math.abs(m);});
++ const rank=[...widths.slice(-101,-1)].sort((a,b)=>a-b);
++ if(!(atr.at(-1)<.75*mean(atr.slice(-51,-1))&&widths.at(-1)<=rank[Math.floor((rank.length-1)*.2)]))return null;
++ for(let n=12;n>=6;n--){
++  const box=rows.slice(-n),prior=rows.slice(-2*n,-n);
++  if(high(box)-low(box)<high(prior)-low(prior))return {length:n,high:high(box),low:low(box)};
++ }
++ return null;
++}
++function intradaySetups(asset,frames,now){
++ const session=intradaySession(now),bars=validBars(frames['15m'],quarter,now),hour=validBars(frames['1h'],4*quarter,now),four=validBars(frames['4h'],16*quarter,now);
++ const side=trend(hour),aligned=side!==0&&trend(four)===side;
++ const wait=(id,reason)=>({asset,id,session,reason,executionPermission:false});
++ if(!aligned||bars.length<23)return models.map(id=>wait(id,'等待完整收盘数据及同向4H/1H结构'));
++ const mirror=r=>side===1?r:{...r,o:-r.o,c:-r.c,h:-r.l,l:-r.h};
++ const rows=bars.map(mirror),last=rows.at(-1),trigger=rows.at(-2),before=rows.slice(0,-2),levels=before.slice(-20),boundary=high(levels),floor=low(levels);
++ const volume=mean(levels.map(r=>r.volume)),ratio=volume>0?trigger.volume/volume:0;
++ const retest=level=>trigger.o<=level&&trigger.c>level&&last.l<=level&&last.c>level;
++ const openingDate=ny.format(now).slice(0,10),weekday=new Date(openingDate+'T12:00:00Z').getUTCDay();
++ const opening=before.find(r=>ny.format(Date.parse(r.ts))===openingDate+' 09:30');
++ const calendarKnown=/^202[678]-/.test(openingDate);
++ const inCalendar=calendarKnown&&weekday>0&&weekday<6&&!closures.has(openingDate);
++ const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
++ const priorHourly=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).map(mirror);
++ // A pivot is observable only after both adjacent hourly candles have closed.
++ // Prefer the most recent hourly level that the breakout and retest both accept.
++ const hourlyBreak=priorHourly.findLast((r,k)=>k>0&&k+1<priorHourly.length&&
++  r.h>priorHourly[k-1].h&&r.h>priorHourly[k+1].h&&retest(r.h));
++ const breakoutLevel=hourlyBreak?.h??boundary;
++ const box=compression(before);
++ const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
++ const matches=[pullback,ratio>=1.5&&retest(breakoutLevel),box&&ratio>=1.8&&retest(box.high),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
++ const lastClosed=Date.parse(last.ts)+quarter;
++ const zoneAnchors=[reference.length?high(reference):null,breakoutLevel,box?.high,floor,opening?.h];
++ const atr=mean(before.slice(-14).map((r,i)=>{const prev=before.at(i-15);return Math.max(r.h-r.l,Math.abs(r.h-prev.c),Math.abs(r.l-prev.c));}));
++ const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
++ return models.map((id,i)=>{
++  const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
++  if(id==='DT03'&&before.length<120)return {...basic,reason:'15M 已收盘历史不足，压缩基准及突破回测合计需要122根'};
++  if(id==='DT05'){
++   if(!calendarKnown)return {...basic,reason:'美股交易日历尚未覆盖该日期'};
++   if(!inCalendar)return {...basic,reason:'美股周末或休市，开盘区间模型停用'};
++   // Opening range, breakout and retest each require a separate closed 15m bar.
++   if(ny.format(sessionEnd).slice(-5)<='10:15')return {...basic,reason:'开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止'};
++  }
++  if(!matches[i])return basic;
++  const anchor=zoneAnchors[i],upper=anchor+.15*atr;
++  const protection=(i===3?trigger.l:last.l)-.05*atr;
++  // First established overhead pivot. A fabricated multiple of risk is not a target.
++  const targets=priorHourly.filter((r,k)=>k>0&&k+1<priorHourly.length&&r.h>priorHourly[k-1].h&&r.h>priorHourly[k+1].h&&r.h>upper).map(r=>r.h);
++  if(!targets.length||!(protection<anchor))return {...basic,reason:'缺少已确认第一目标或有效结构保护'};
++  const edge=[anchor*side,upper*side].sort((a,b)=>a-b);
++  return {...basic,structureAt:trigger.ts,entryLow:edge[0],entryHigh:edge[1],stop:protection*side,target:Math.min(...targets)*side,atr15:atr,
++   expiresAt:new Date(Math.min(lastClosed+quarter,sessionEnd)).toISOString(),eventKey:[asset,side,trigger.ts,anchor*side].join(':'),parameterStatus:'INITIAL_REPLAY_ONLY'};
++ });
++}
++return {intradaySetups,intradaySession};
++})();
+ const AlphaDeskMarket = (() => {
+ // Closed-bar market events. These are observations, not trade permission.
+ const SCANNER_POLICY='closed-market-events-v1';
+ const TF={'15m':900000,'1h':3600000,'4h':14400000};
+ const mean=a=>a.reduce((s,v)=>s+v,0)/a.length;
++function pivotTrend(history){
++ const peaks=[],troughs=[];
++ for(let i=2;i<history.length-2;i++){
++  const bar=history[i],others=[history[i-2],history[i-1],history[i+1],history[i+2]];
++  if(others.every(x=>x.h<bar.h))peaks.push(bar.h);
++  if(others.every(x=>x.l>bar.l))troughs.push(bar.l);
++ }
++ if(peaks.length<2||troughs.length<2)return 'UNCONFIRMED';
++ const up=peaks.at(-1)>peaks.at(-2)&&troughs.at(-1)>troughs.at(-2);
++ const down=peaks.at(-1)<peaks.at(-2)&&troughs.at(-1)<troughs.at(-2);
++ return up?'UP':down?'DOWN':'RANGE';
++}
++function structureClass(prior,direction,body,atr,volumeRatio){
++ if(prior===direction)return 'BOS';
++ if(prior==='UP'||prior==='DOWN')return body>=atr&&volumeRatio>=1.5?'MSS':'CHoCH';
++ return 'RANGE_BREAK';
++}
++function emaSeries(values,n){
++ const alpha=2/(n+1);let previous=values[0];
++ return values.map(v=>(previous=alpha*v+(1-alpha)*previous));
++}
+ function scanMarketFrame(asset,timeframe,frame,now){
+  const ms=TF[timeframe],blocked=reason=>({asset,timeframe,reason,events:[]});
+  if(!ms||frame?.status!=='ok'||frame.quality?.passed!==true||frame.dataFreshness?.state==='stale-on-error')return blocked('FRAME_NOT_VERIFIED');
+@@ -8267,11 +8447,22 @@ function scanMarketFrame(asset,timeframe,frame,now){
+  const avgVolume=mean(prior.map(r=>r.volume)),volumeRatio=avgVolume>0?last.volume/avgVolume:null;
+  const resistance=Math.max(...prior.map(r=>r.h)),support=Math.min(...prior.map(r=>r.l)),previous=rows.at(-2),events=[];
+  const add=(kind,direction,evidence)=>events.push({id:[SCANNER_POLICY,asset,timeframe,kind,last.ts].join(':'),asset,timeframe,kind,direction,source:last.source??frame.source??null,barAt:last.ts,confirmedAt:new Date(Date.parse(last.ts)+ms).toISOString(),observedAt:new Date(now).toISOString(),price:last.c,evidence,scope:'MARKET_OBSERVATION',executionPermission:false});
+- for(const [direction,boundary,hit] of [['UP',resistance,last.c>resistance+.1*atr&&previous.c<=resistance],['DOWN',support,last.c<support-.1*atr&&previous.c>=support]])if(hit)add(volumeRatio>=2?'VOLUME_BREAKOUT':'STRUCTURE_BREAKOUT',direction,{boundary,atr,volumeRatio,lookbackBars:20});
++ const priorTrend=pivotTrend(rows.slice(0,-1));
++ for(const [direction,boundary,hit] of [['UP',resistance,last.c>resistance+.1*atr&&previous.c<=resistance],['DOWN',support,last.c<support-.1*atr&&previous.c>=support]])if(hit)add(volumeRatio>=2?'VOLUME_BREAKOUT':'STRUCTURE_BREAKOUT',direction,{boundary,atr,volumeRatio,lookbackBars:20,priorTrend,classification:structureClass(priorTrend,direction,Math.abs(last.c-last.o),atr,volumeRatio)});
+  const range=last.h-last.l,body=Math.abs(last.c-last.o),upper=last.h-Math.max(last.o,last.c),lower=Math.min(last.o,last.c)-last.l;
+- if(range>=atr&&upper>=Math.max(body*2,range*.6))add('UPPER_WICK','DOWN',{wick:upper,range,atr,volumeRatio});
+- if(range>=atr&&lower>=Math.max(body*2,range*.6))add('LOWER_WICK','UP',{wick:lower,range,atr,volumeRatio});
++ if(range>=1.2*atr&&upper>=Math.max(body*2.5,range*.6))add('UPPER_WICK','DOWN',{wick:upper,range,atr,volumeRatio,boundary:resistance,sweep:last.h>=resistance&&last.c<resistance});
++ if(range>=1.2*atr&&lower>=Math.max(body*2.5,range*.6))add('LOWER_WICK','UP',{wick:lower,range,atr,volumeRatio,boundary:support,sweep:last.l<=support&&last.c>support});
++ if(range>=2.5*atr&&volumeRatio>=2&&events.some(e=>e.kind.includes('BREAKOUT')))events.find(e=>e.kind.includes('BREAKOUT')).evidence.extreme=true;
+  if(range>=2.5*atr&&volumeRatio>=2&&!events.some(e=>e.kind.includes('BREAKOUT')))add('RANGE_VOLUME_SHOCK',last.c>=last.o?'UP':'DOWN',{range,atr,volumeRatio});
++ const outer=rows.slice(-22,-2),oldHigh=Math.max(...outer.map(r=>r.h)),oldLow=Math.min(...outer.map(r=>r.l));
++ for(const [direction,level,failed,swept] of [
++  ['DOWN',oldHigh,previous.c>oldHigh+.1*atr&&last.c<oldHigh,last.h>resistance+.1*atr&&last.c<resistance],
++  ['UP',oldLow,previous.c<oldLow-.1*atr&&last.c>oldLow,last.l<support-.1*atr&&last.c>support]
++ ]){
++  if(failed)add('FAKEOUT',direction,{boundary:level,priorTrend,volumeRatio,atr,previousClose:previous.c});
++  else if(swept)add('SWEEP',direction,{boundary:direction==='UP'?support:resistance,priorTrend,volumeRatio,atr});
++ }
++ const closes=rows.map(r=>r.c),fast=emaSeries(closes,12),slow=emaSeries(closes,26),macd=fast.map((v,i)=>v-slow[i]);
+  // Wilder RSI calculated from the same closed candles. Pivot becomes observable
+  // only after two right-hand bars close; no lookahead or intrabar repainting.
+  const rsi=Array(rows.length).fill(null);let gain=0,loss=0;
+@@ -8281,17 +8472,57 @@ function scanMarketFrame(asset,timeframe,frame,now){
+   const b=pivots.at(-1),a=pivots.at(-2);
+   if(b!==rows.length-3||a===undefined||b-a<3)continue;
+   const priceDelta=(high?rows[b].h-rows[a].h:rows[a].l-rows[b].l),rsiDelta=high?rsi[a]-rsi[b]:rsi[b]-rsi[a];
+-  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priceDelta,atr,confirmationBars:2});
++  const macdDelta=high?macd[a]-macd[b]:macd[b]-macd[a];
++  if(a>=26&&priceDelta>=.1*atr&&macdDelta>=.05*atr)add(high?'MACD_BEARISH_DIVERGENCE':'MACD_BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'MACD12/26',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstValue:macd[a],secondValue:macd[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,atr,confirmationBars:2});
++  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,priceDelta,atr,confirmationBars:2});
++ }
++ return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,priorTrend,support,resistance,atr,volumeRatio,events};
++}
++function marketPushAllowed(event, now, settings = {}) {
++ const age = now - Date.parse(event.confirmedAt);
++ if (!['ZEC','BTC'].includes(event.asset) || !(age >= 0 && age <= 300000)) return false;
++ const local = new Date(now + 8 * 3600000);
++ const minute = local.getUTCHours() * 60 + local.getUTCMinutes();
++ const start = settings.sleepStartMinute ?? 1410, end = settings.sleepEndMinute ?? 480;
++ const quiet = start > end ? minute >= start || minute < end : minute >= start && minute < end;
++ const extreme = event.kind === 'RANGE_VOLUME_SHOCK' || event.evidence.extreme === true;
++ if (quiet && !(extreme && settings.allowNightExtreme === true)) return false;
++ if (extreme) return true;
++ if (event.timeframe === '15m') {
++  return Boolean(event.evidence.externalLevels?.length) && event.evidence.volumeRatio >= 1.5 &&
++   (event.kind.endsWith('BREAKOUT') || event.kind === 'SWEEP' || event.kind === 'FAKEOUT' ||
++    (event.kind.endsWith('_WICK') && event.evidence.sweep));
+  }
+- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
++ if (event.kind==='SWEEP'||event.kind==='FAKEOUT')return event.evidence.volumeRatio>=1.5;
++ if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
++ return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
+ }
+ function scanMarket(snapshot,now){
+  const frames=[];for(const [symbol,asset] of Object.entries(snapshot.assets||{}))for(const timeframe of Object.keys(TF))frames.push(scanMarketFrame(symbol.replace(/USDT$/,''),timeframe,asset.timeframes?.[timeframe],now));
++ // A higher-timeframe level must already have been observable at the start
++ // of the confirming candle. Never infer a higher-timeframe break from 15m.
++ for(const frame of frames){
++  for(const event of frame.events){
++   const evidence=event.evidence;
++   const breakout=event.kind.endsWith('BREAKOUT');
++   const side=(event.direction==='UP')===breakout?'resistance':'support';
++   evidence.externalLevels=[];
++   for(const higher of frames.filter(f=>f.asset===frame.asset && TF[f.timeframe]>TF[frame.timeframe] && !f.reason)){
++    if(Date.parse(higher.barAt)>Date.parse(event.barAt))continue;
++    const price=higher[side];
++    if(!Number.isFinite(evidence.boundary)||Math.abs(price-evidence.boundary)>.1*frame.atr)continue;
++    const bar= snapshot.assets[frame.asset+'USDT']?.timeframes?.[frame.timeframe]?.recentCandles?.find(c=>c.ts===event.barAt);
++    if(!bar || !(bar.l<=price && price<=bar.h))continue;
++    if(event.direction==='UP'?bar.c<=price:bar.c>=price)continue;
++    evidence.externalLevels.push({timeframe:higher.timeframe,side,price,priorTrend:higher.priorTrend});
++   }
++  }
++ }
+  return {policy:SCANNER_POLICY,checkedAt:new Date(now).toISOString(),cadenceSeconds:60,continuous:true,frames,events:frames.flatMap(f=>f.events)};
+ }
+-const EVENT_LABELS={STRUCTURE_BREAKOUT:'结构突破',VOLUME_BREAKOUT:'放量突破',UPPER_WICK:'长上影线',LOWER_WICK:'长下影线',RANGE_VOLUME_SHOCK:'放量大幅波动',BEARISH_DIVERGENCE:'顶背离（RSI）',BULLISH_DIVERGENCE:'底背离（RSI）'};
++const EVENT_LABELS={SWEEP:'关键区扫荡收回',FAKEOUT:'假突破收回',MACD_BEARISH_DIVERGENCE:'顶背离（MACD）',MACD_BULLISH_DIVERGENCE:'底背离（MACD）',STRUCTURE_BREAKOUT:'结构突破',VOLUME_BREAKOUT:'放量突破',UPPER_WICK:'长上影线',LOWER_WICK:'长下影线',RANGE_VOLUME_SHOCK:'放量大幅波动',BEARISH_DIVERGENCE:'顶背离（RSI）',BULLISH_DIVERGENCE:'底背离（RSI）'};
+ 
+-return {scanMarket,scanMarketFrame,EVENT_LABELS,SCANNER_POLICY};
++return {scanMarket,scanMarketFrame,marketPushAllowed,EVENT_LABELS,SCANNER_POLICY};
+ })();
+ 
+ const DESK_AUTOMATION_KEY='desk:v2:automation';
+@@ -8301,24 +8532,25 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
+ function deskSerial(owner,fn){const work=(owner.deskLifecycleWork||Promise.resolve()).catch(()=>{}).then(fn);owner.deskLifecycleWork=work;return work.finally(()=>{if(owner.deskLifecycleWork===work)owner.deskLifecycleWork=null;});}
+ async function deskSettings(owner){return await owner.ctx.storage.get(DESK_AUTOMATION_KEY)||{enabled:true,policy:AlphaDeskAutonomy.POLICY,enabledBy:'OWNER_REQUEST',createdAt:new Date().toISOString()};}
+ function deskTechnicalAlert(row){return /^(DATA|RECOVER|VOLATILITY|GAP):/.test(row.id)||['聚流｜行情数据异常','聚流｜数据恢复','聚流｜波动提醒基线缺失','聚流｜计划跟踪出现数据空档'].includes(row.title);}
+-async function deskQueueAlert(tx,id,title,body){
++async function deskQueueAlert(tx,id,title,body,delivery){
+  const rows=await tx.get(DESK_ALERT_KEY)||[];if(rows.some(r=>r.id===id))return;
+- const row={id,title,body,status:'PENDING',createdAt:new Date().toISOString(),attempts:0,nextAt:0};
++ const row={id,title,body,...(delivery?{delivery}:{}),status:'PENDING',createdAt:new Date().toISOString(),attempts:0,nextAt:0};
+  if(deskTechnicalAlert(row))return;
+  const pending=rows.filter(r=>!['ACCEPTED','SUPPRESSED'].includes(r.status));
+  if(pending.length>=100)throw Error('DESK_ALERT_QUEUE_FULL');
+  await tx.put(DESK_ALERT_KEY,[row,...pending,...rows.filter(r=>r.status==='ACCEPTED').slice(0,99)]);
+ }
+-async function deskAlert(owner,id,title,body){await owner.ctx.storage.transaction(tx=>deskQueueAlert(tx,id,title,body));}
++async function deskAlert(owner,id,title,body,delivery){await owner.ctx.storage.transaction(tx=>deskQueueAlert(tx,id,title,body,delivery));}
+ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+  const ms=TIMEFRAMES[timeframe].intervalMs, key=symbol+':'+timeframe;
+  const instrument=ASSETS[symbol];
+  const lastStart=Math.floor(now/ms)*ms-ms;
+  const cache=owner.deskHourHistory||(owner.deskHourHistory=new Map());
+  const current=cache.get(key);
+- if(current?.lastStart===lastStart&&(current.rows.length||now-current.checkedAt<60000))return current.rows;
++ const required=timeframe==='15m'?122:64; // 120 bars before breakout and retest for DT03.
++ if(current?.lastStart===lastStart&&(current.rows.length>=required||now-current.checkedAt<60000))return current.rows;
+  const valid=rows=>{
+-  const closed=plainCandles(rows).filter(c=>c.confirmed&&Date.parse(c.ts)<=lastStart).slice(-80);
++  const closed=plainCandles(rows).filter(c=>c.confirmed&&Date.parse(c.ts)<=lastStart).slice(-145);
+   if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
+   return closed.every((c,i)=>c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)
+    &&Number.isFinite(c.volumeBase??c.volumeContracts)&&(c.volumeBase??c.volumeContracts)>=0
+@@ -8328,49 +8560,322 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+  let rows=valid(record?.candles);
+  let source=record?.source;
+  for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
+-  if(rows.length||!recover)break;
+-  try{rows=valid(await read(instrument,timeframe,82));source=venue;}catch{}
++  if(rows.length>=required||!recover)break;
++  try{
++   const candidate=valid(await read(instrument,timeframe,150));
++   if(candidate.length>rows.length){rows=candidate;source=venue;}
++  }catch{}
+  }
+  const candles=rows.map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:c.volumeBase??c.volumeContracts,confirmed:true,source}));
+  if(candles.length||recover)cache.set(key,{lastStart,checkedAt:now,rows:candles});return candles;
+ }
++async function openingEquityDirection(owner, now){
++ if(owner.intradayEquity && now-owner.intradayEquity.at<60000)return owner.intradayEquity.direction;
++ // Cash-session five-minute bars. Both indices must agree. Discard partial bars.
++ const directions=await Promise.all(['^GSPC','^NDX'].map(async symbol=>{
++  try{
++   const response=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/'+encodeURIComponent(symbol)+'?interval=5m&range=1d&includePrePost=false',{signal:AbortSignal.timeout(4000),redirect:'error'});
++   if(!response.ok)return 0;
++   const data=(await response.json())?.chart?.result?.[0],quote=data?.indicators?.quote?.[0],start=data?.meta?.currentTradingPeriod?.regular?.start*1000;
++   if(!Number.isFinite(start)||now<start||now>=start+23400000||data.meta.symbol!==symbol)return 0;
++   const indices=(data.timestamp||[]).map((t,i)=>({at:t*1000,i})).filter(v=>v.at>=start&&v.at+300000<=now&&Number.isFinite(quote?.close?.[v.i]));
++   const first=indices[0],last=indices.at(-1);
++   if(!first||first.at!==start||now-last.at>600000||!(quote.open[first.i]>0))return 0;
++   return Math.sign(quote.close[last.i]-quote.open[first.i]);
++  }catch{return 0;}
++ }));
++ const direction=directions[0]===directions[1]?directions[0]:0;
++ owner.intradayEquity={at:now,direction};
++ return direction;
++}
++function reviewPersonalSetup(row,asset,now,tape,equity,btcSide){
++ if(!row.eventKey)return row;
++ const sign=row.direction==='LONG'?1:-1,quote=AlphaDeskDecision.deskQuote(asset?.ticker,now,10000);
++ const book=asset?.crossVenueLiquidity,depthAge=now-Date.parse(book?.checkedAt);
++ const venues=[],seenVenues=new Set();
++ for(const sample of book?.venues||[]){
++  const venue=String(sample?.venue??'').trim().toUpperCase();
++  if(!venue||seenVenues.has(venue)||sample.status!=='ok')continue;
++  const {tradeAgeSeconds:age,flow}=sample;
++  if(!Number.isFinite(age)||age<0||!(depthAge>=0&&age*1000+depthAge<10000)||
++     !Number.isFinite(flow?.buyUsdt)||flow.buyUsdt<0||
++     !Number.isFinite(flow?.sellUsdt)||flow.sellUsdt<0||flow.buyUsdt+flow.sellUsdt<=0)continue;
++  seenVenues.add(venue);
++  venues.push(sample);
++ }
++ const buy=venues.reduce((s,v)=>s+(v.flow?.buyUsdt??0),0),sell=venues.reduce((s,v)=>s+(v.flow?.sellUsdt??0),0);
++ const price=sign===1?quote.ask:quote.bid,worst=sign===1?row.entryHigh:row.entryLow;
++ const funding=asset?.derivatives?.funding, costPct=estimatedCandidateCost(asset,row.direction);
++ const rr=entry=>{const cost=entry*costPct/100;return ((row.target-entry)*sign-cost)/((entry-row.stop)*sign+cost);};
++ const potential=rr(worst),distance=Math.max(row.entryLow-price,price-row.entryHigh,0);
++ const stage=distance===0?2:distance<=.3*row.atr15?1:0;
++ const checks={
++  '新机会时段与结构有效期':row.session==='ENTRY'&&AlphaIntraday.intradaySession(now)==='ENTRY'&&Date.parse(row.expiresAt)>now&&AlphaIntraday.intradaySession(Date.parse(row.structureAt)+900000)==='ENTRY',
++  '欧易独立成交及盘口':quote.ready&&quote.independent,
++  '欧易点差及最近成交偏离可执行':quote.ready&&AlphaDeskDecision.executableDeskSpread(quote),
++  '资金费用来源':funding?.status==='ok'&&Number.isFinite(funding.ratePct),
++  '第一目标区间最差净RR≥2':potential>=2,
++  '新鲜独立深度':book?.arrivalRecheck?.passed===true&&depthAge>=0&&depthAge<10000,
++  '主动成交样本同向':venues.length>=2&&sign*(buy-sell)>0,
++ };
++ const pending=Object.keys(checks).filter(k=>!checks[k]);
++ const closed=Date.parse(row.confirmedAt),start=closed-900000;
++ const buckets=(tape?.buckets||[]).filter(v=>v.at>=start&&v.at<closed);
++ const delta=buckets.reduce((n,v)=>n+v.buy-v.sell,0);
++ const tapeAge=now-Date.parse(tape?.checkedAt);
++ const cvd=tape?.status==='sampled'&&tapeAge>=0&&tapeAge<=75000&&buckets.length===15&&buckets.every((v,i)=>v.at===start+i*60000&&Number.isFinite(v.buy)&&v.buy>=0&&Number.isFinite(v.sell)&&v.sell>=0)&&sign*delta>0;
++ if(!cvd)pending.push('OKX 同期15分钟主动成交差采样');
++ const oiPeriod=asset?.capitalFlow?.periods?.['15m'],oi=oiPeriod?.closedQuarterOi;
++ if(row.id==='DT03'&&!(oiPeriod?.status==='ok'&&Date.parse(oi?.startAt)===start&&Date.parse(oi?.endAt)===closed&&oi?.unit==='contracts'&&Number.isFinite(oi.changePct)&&oi.changePct>0))pending.push('同期OI增加');
++ if(row.id==='DT05'&&(equity!==sign||btcSide!==row.direction))pending.push('美股指数与BTC环境确认');
++ const observable=checks['新机会时段与结构有效期']&&checks['欧易独立成交及盘口']&&checks['资金费用来源']&&potential>=2;
++ const qualified=observable&&stage===2&&!pending.length;
++ return {...row,quote,costPct,netRR:potential,coveredVenues:venues.map(v=>v.venue),sampleDeltaUsdt:buy-sell,okxSampleCvdDelta:cvd?delta:null,
++  passed:Object.keys(checks).filter(k=>checks[k]),pending,stage:qualified?3:observable?stage:0,manualReviewReady:qualified,executionPermission:false};
++}
++// Count one observation and at most one confirmation per structural event.
++// Per-model attribution is independent of the notification queue and paper fills.
++function deskSignalCounts(previous,rows,now){
++ const state=previous?structuredClone(previous):{
++  since:new Date(now).toISOString(),byAsset:{},byStrategy:{},tracked:{}
++ };
++ const present=new Set();
++ const observe=(row,model)=>{
++  const key=JSON.stringify([row.asset,row.eventKey,model]);
++  const groups=model?(state.byStrategy[row.asset]??={}):state.byAsset;
++  const totals=groups[model||row.asset]??={observations:0,conditionsMet:0,invalidated:0};
++  let event=state.tracked[key];
++  if(!event){
++   event=state.tracked[key]={asset:row.asset,model,expiresAt:row.expiresAt,confirmed:false,closed:false};
++   totals.observations++;
++  }
++  present.add(key);
++  if(!event.closed && !event.confirmed && row.stage===3){
++   event.confirmed=true;
++   totals.conditionsMet++;
++  }
++ };
++ for(const row of rows){
++  if(!['BTC','ZEC'].includes(row.asset)||!row.eventKey||!(row.stage>0)||!(Date.parse(row.expiresAt)>now))continue;
++  observe(row,null);
++  observe(row,row.id);
++ }
++ for(const [key,event] of Object.entries(state.tracked)){
++  if(!present.has(key)&&!event.closed){
++   const totals=event.model?state.byStrategy[event.asset][event.model]:state.byAsset[event.asset];
++   totals.invalidated++;
++   event.closed=true;
++  }
++  if(!(Date.parse(event.expiresAt)>now))delete state.tracked[key];
++ }
++ return state;
++}
++function deskPersonalEvents(rows){
++ const events={};
++ for(const row of rows){
++  if(!row.eventKey||!(row.stage>0))continue;
++  const previous=events[row.eventKey];
++  if(!previous||row.stage>previous.stage){
++   events[row.eventKey]={...row,models:[row.id]};
++  }else if(row.stage===previous.stage&&!previous.models.includes(row.id)){
++   previous.models.push(row.id);
++  }
++ }
++ return events;
++}
+ async function recordDeskMarketScan(owner,snapshot){
+  if(!owner.ctx.storage?.transaction)return;
+- const now=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
++ const sampleAt=Date.now(),storage=owner.ctx.storage,settings=await deskSettings(owner);
+  // Public snapshots intentionally contain only 24 bars. Read the already
+  // collected durable history for RSI/pivots, without increasing API payloads.
+  const assets={};
+  await Promise.all(Object.entries(snapshot.assets||{}).map(async([symbol,asset])=>{
+   const timeframes={...asset.timeframes};
+   await Promise.all(['15m','1h','4h'].map(async tf=>{
+-   if(tf==='1h'||symbol==='ZECUSDT'){
+-    const bars=await deskClosedBars(owner,symbol,now,true,tf);
++   if(tf==='15m'||tf==='1h'||symbol==='ZECUSDT'){
++    const bars=await deskClosedBars(owner,symbol,sampleAt,true,tf);
+     if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
+    }
+    const envelope=await storage.get(structureRecordKey(symbol,tf)),record=envelope?.value;
+-   if(record&&structureRecordUsable(record,tf,now))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-80).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
++   if(record&&structureRecordUsable(record,tf,sampleAt))timeframes[tf]={...timeframes[tf],recentCandles:record.candles.slice(-145).map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:finite(c.volumeBase,c.volumeContracts),confirmed:c.confirmed}))};
+   }));assets[symbol]={timeframes};
+  }));
+- const report=AlphaDeskMarket.scanMarket({assets},now);
++ const report=AlphaDeskMarket.scanMarket({assets},sampleAt);
++ const shapes=Object.entries(assets).flatMap(([symbol,asset])=>AlphaIntraday.intradaySetups(symbol.replace(/USDT$/,''),asset.timeframes,sampleAt));
++ const equity=shapes.some(r=>r.session==='ENTRY'&&r.id==='DT05'&&r.eventKey)?await openingEquityDirection(owner,Date.now()):0;
++ const btcSide=shapes.find(r=>r.asset==='BTC')?.direction;
++ const tapes=Object.fromEntries(await Promise.all(['BTC','ZEC'].map(async asset=>[asset,await storage.get('desk:v2:tape:'+asset+':OKX')])));
++ const now=Date.now();
++ report.personalIntraday=shapes.map(row=>reviewPersonalSetup(row,snapshot.assets[row.asset+'USDT'],now,tapes[row.asset],equity,btcSide));
+  await storage.transaction(async tx=>{
++  await deskPriceAlerts(tx,snapshot,now);
+   const previous=await tx.get('desk:v2:market-scanner')||{cursors:{},events:[]};const cursors={...previous.cursors},fresh=[];
+   for(const frame of report.frames){
+    if(frame.reason)continue;const key=frame.asset+':'+frame.timeframe;
+    if(cursors[key]&&Date.parse(cursors[key])>=Date.parse(frame.barAt))continue;
+    cursors[key]=frame.barAt;fresh.push(...frame.events);
+-   const events=frame.events.filter(e=>now-Date.parse(e.confirmedAt)<=300000);
+-   if(settings.enabled&&events.length)await deskQueueAlert(tx,'MARKET:'+key+':'+frame.barAt,
+-    '聚流｜'+frame.asset+' '+frame.timeframe+' '+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join(' / '),
+-    '收盘确认价 '+events[0].price+'；'+events.map(e=>AlphaDeskMarket.EVENT_LABELS[e.kind]).join('、')+'。依据同源已收盘K线；这是市场观察，不是开仓指令。');
+   }
+-  await tx.put('desk:v2:market-scanner',{...report,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
++  for(const [symbol,asset] of Object.entries(snapshot.assets||{})){
++   const observation=asset.capitalFlow?.periods?.['5m']?.riskObservation;
++   if(!observation || !['BTCUSDT','ZECUSDT'].includes(symbol))continue;
++   const assetName=symbol.replace(/USDT$/,''),key=assetName+':gate-risk';
++   const time=Date.parse(observation.confirmedAt);
++   if(!(now-time>=0&&now-time<300000)||Date.parse(cursors[key])>=time)continue;
++   cursors[key]=observation.confirmedAt;
++   fresh.push({asset:assetName,timeframe:'5m',id:key+':'+time,kind:'GATE_RISK',direction:'NEUTRAL',
++    confirmedAt:observation.confirmedAt,source:'GATE_USDT_PERPETUAL',executionPermission:false,
++    evidence:{extreme:true,classification:'持仓与清算异常',...observation}});
++  }
++  const recent=Object.fromEntries(Object.entries(previous.marketCooldown||{}).filter(([,v])=>now-v.at<3600000));
++  const groups=new Map();
++  for(const e of fresh.filter(e=>settings.enabled&&AlphaDeskMarket.marketPushAllowed(e,now,settings))){
++   const extreme=e.evidence.extreme||e.kind==='RANGE_VOLUME_SHOCK';
++   const family=extreme?'EXTREME':e.kind==='SWEEP'||e.kind.endsWith('_WICK')?'SWEEP':e.evidence.classification??e.kind;
++   const boundary=e.evidence.boundary??null;
++   const key=[e.asset,e.direction,family,boundary].join(':');
++   const rank=(e.timeframe==='4h'?3:e.timeframe==='1h'?2:1)+(extreme?5:0)+(e.kind==='GATE_RISK'?e.evidence.flags.length:0);
++   const riskTypes=e.kind==='GATE_RISK'?e.evidence.flags.map(f=>f.name+(f.name==='OI_CHANGE_PCT'?':'+Math.sign(f.value):'')):[];
++   if(recent[key]&&rank<=recent[key].rank&&!riskTypes.some(type=>!recent[key].riskTypes?.includes(type)))continue;
++   const group=groups.get(key)||{rank:0,events:[]};
++   group.rank=Math.max(group.rank,rank);group.events.push(e);
++   if(riskTypes.length)group.riskTypes=[...new Set([...(recent[key]?.riskTypes||[]),...riskTypes])];
++   groups.set(key,group);
++  }
++  for(const [key,group] of groups){
++   const events=group.events.sort((a,b)=>Date.parse(b.confirmedAt)-Date.parse(a.confirmedAt)),first=events[0];
++   const title='聚流｜'+first.asset+' '+[...new Set(events.map(e=>e.timeframe))].join('/')+' '+[...new Set(events.map(e=>e.evidence.classification??AlphaDeskMarket.EVENT_LABELS[e.kind]))].join('/');
++   const lines=events.map(e=>e.kind==='GATE_RISK'?
++    ['Gate 单所永续，5分钟采样，重点观察','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),
++     ...e.evidence.flags.map(f=>({OI_CHANGE_PCT:'未平仓合约张数变化',LONG_LIQ_USD:'多头清算估值',SHORT_LIQ_USD:'空头清算估值'}[f.name]+' '+f.value.toFixed(2)+(f.name==='OI_CHANGE_PCT'?'%':' USD')+'，异常阈值 '+f.threshold.toFixed(2))),
++     '无独立多空方向；1H/4H 结构及关键价仍以对应周期收盘确认为准','下一步核对欧易实际成交、关键价位及其他交易所资金变化'].join(' · '):[e.direction==='UP'?'向上':'向下','周期 '+e.timeframe,e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+(e.evidence.volumeRatio?.toFixed(2)??'缺失'),'原结构 '+(e.evidence.priorTrend??'待确认'),'大周期关联 '+(e.evidence.externalLevels?.map(l=>l.timeframe+' '+(l.side==='support'?'支撑':'阻力')+' '+l.price).join('/')||'无已核验的更高周期位置'),'来源 '+(e.source??'单一行情源'),'下一步观察关键位回测与成交方向'].join(' · '));
++   const related=report.personalIntraday.filter(r=>r.asset===first.asset&&r.stage>0&&first.direction!=='NEUTRAL'&&r.direction===(first.direction==='UP'?'LONG':'SHORT')).map(r=>r.id);
++   lines.push('同期同向策略 '+(related.join('/')||'无'));
++   await deskQueueAlert(tx,'MARKET:'+key+':'+first.confirmedAt,title,lines.join('\n'),{events});
++   recent[key]={at:now,rank:group.rank,...(group.riskTypes?{riskTypes:group.riskTypes}:{})};
++  }
++  report.marketCooldown=recent;
++  const active=deskPersonalEvents(report.personalIntraday);
++  const seen=Object.fromEntries(Object.entries(previous.personalSeen||{}).filter(([,v])=>Date.parse(v.expiresAt)>now));
++  for(const [key,row] of Object.entries(active)){
++   if(!settings.enabled||seen[key]?.closed||row.stage<=(seen[key]?.stage||0))continue;
++   const label=['','接近观察区','已到观察区','条件成立，请人工确认'][row.stage];
++   const body=[row.models.join('/')+' · '+row.direction,'北京时间 '+new Date(now+28800000).toISOString().slice(11,19),
++    '4H/1H 同向，15M 已收盘形态 '+row.reason,'成交 '+row.quote.last+'，买一/卖一 '+row.quote.bid+'/'+row.quote.ask,
++    '入场 '+row.entryLow+'–'+row.entryHigh+'，结构止损/失效 '+row.stop+'，第一目标 '+row.target,
++    '预计净RR '+row.netRR.toFixed(2)+'，往返成本假设 '+row.costPct+'%',
++    '已成立 '+row.passed.join('、'),'待确认 '+(row.pending.join('、')||'用户人工确认'),
++    '到期（北京时间）'+new Date(Date.parse(row.expiresAt)+28800000).toISOString().slice(11,19)].join('\n');
++   await deskQueueAlert(tx,'DT:'+key+':'+row.stage,'聚流｜'+row.asset+' '+label,body,{key,stage:row.stage,expiresAt:row.expiresAt,tradeAt:row.quote.tradeAt,bookAt:row.quote.bookAt});
++   seen[key]={stage:row.stage,expiresAt:row.expiresAt};
++  }
++  for(const key of Object.keys(seen))if(!active[key])seen[key].closed=true;
++  const tickets=await tx.get(DESK_ACTIVE_KEY)||[];
++  for(const [eventKey,row] of Object.entries(active)){
++   if(row.stage!==3||seen[eventKey]?.closed||tickets.length>=128)continue;
++   const pointer='desk:dt:ticket:'+eventKey;
++   if(await tx.get(pointer))continue;
++   const plan={id:'DT:'+eventKey,revision:'1',asset:row.asset,model:row.id,models:row.models,personalIntraday:true,horizon:'INTRADAY',direction:row.direction,
++    low:row.entryLow,high:row.entryHigh,stop:row.stop,invalidation:row.stop,target:row.target,costPct:row.costPct,netRR:row.netRR,
++    capturedAt:new Date(now).toISOString(),eventAt:row.structureAt,expiresAt:row.expiresAt,sessionEndAt:new Date(Math.floor((now+28800000)/86400000)*86400000-28800000+1410*60000).toISOString()};
++   if(!settings.enabled)continue;
++   const key=DESK_JOURNAL_PREFIX+plan.capturedAt+':'+plan.id;
++   const record=AlphaDeskAutonomy.advance(AlphaDeskAutonomy.createRecord(plan,now),row.quote,now,true);
++   if(record.status!=='OPEN')continue;
++   await tx.put(key,record);await tx.put(pointer,key);tickets.push(key);await tx.put(DESK_ACTIVE_KEY,tickets);
++   owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
++  }
++  if(deskCloseReminderDue(now)){
++   for(const key of tickets){
++    if(await deskQueueCloseReminder(tx,await tx.get(key),now))break;
++   }
++  }
++  const signalCounts=deskSignalCounts(previous.signalCountState,report.personalIntraday,now);
++
++  report.personalSeen=seen;
++  report.personalActive=active;
++  await tx.put('desk:v2:market-scanner',{...report,signalCountState:signalCounts,enabled:settings.enabled,cursors,events:[...fresh.reverse(),...previous.events].slice(0,120)});
+  });
+ }
++function deskSessionCloseAt(now){
++ return Math.floor((now+28800000)/86400000)*86400000-28800000+1410*60000;
++}
++function deskCloseReminderDue(now){
++ const age=now-deskSessionCloseAt(now);
++ return age>=0 && age<300000;
++}
++async function deskQueueCloseReminder(tx,record,now){
++ if(!deskCloseReminderDue(now)||!['WAITING','OPEN'].includes(record?.status))return false;
++ const plan=record.plan;
++ if(!['BTC','ZEC'].includes(plan?.asset)||!(plan.personalIntraday||plan.horizon==='INTRADAY'))return false;
++ const closeAt=deskSessionCloseAt(now);
++ if(!(Date.parse(plan.capturedAt)<=closeAt))return false;
++ if(record.status==='WAITING' && !(Date.parse(plan.expiresAt)>=closeAt))return false;
++ const day=new Date(closeAt+28800000).toISOString().slice(0,10);
++ await deskQueueAlert(tx,'SESSION_END:'+day,'聚流｜23:30 日内交易结束',
++  '账本中有待处理的日内计划或模拟仓位。请核对 BTC、ZEC 的真实账户，平日内持仓并取消未成交挂单。',
++  {closeAt:new Date(closeAt).toISOString()});
++ return true;
++}
++function deskEntryWindow(originAt,expiresAt,now){
++ const origin=Date.parse(originAt);
++ return Date.parse(expiresAt)>now && origin<=now &&
++  AlphaIntraday.intradaySession(origin)==='ENTRY' && AlphaIntraday.intradaySession(now)==='ENTRY' &&
++  Math.floor((origin+28800000)/86400000)===Math.floor((now+28800000)/86400000);
++}
++function deskAlertSuppression(row,now,settings,market){
++ const delivery=row.delivery;
++ if(deskTechnicalAlert(row))return 'OWNER_DISABLED_TECHNICAL_PHONE_ALERTS';
++ if(row.id.startsWith('MARKET:')&&!delivery?.events?.some(e=>AlphaDeskMarket.marketPushAllowed(e,now,settings)))return 'MARKET_EVENT_EXPIRED_OR_MUTED';
++ if(row.id.startsWith('PRICE:')&&(!(Date.parse(delivery?.expiresAt)>now)||(!delivery?.night&&sleepingAt(now,settings))))return 'PRICE_EXPIRED_OR_MUTED';
++ if(row.id.startsWith('PLAN:')||row.id.startsWith('NEAR:')){
++  if(!deskEntryWindow(delivery?.eventAt,delivery?.expiresAt,now))return 'PLAN_OUTSIDE_ENTRY_WINDOW_OR_EXPIRED';
++ }
++ if(row.id.startsWith('ENTRY:')||row.id.startsWith('OUTCOME:')){
++  const eventAt=Date.parse(row.createdAt);
++  const age=now-eventAt;
++  if(!(age>=0&&age<300000)||sleepingAt(now,settings)||sleepingAt(eventAt,settings))return 'PAPER_EVENT_EXPIRED_OR_MUTED';
++  if(row.id.startsWith('ENTRY:')&&!deskEntryWindow(row.createdAt,new Date(eventAt+300000).toISOString(),now))return 'PAPER_ENTRY_OUTSIDE_WINDOW';
++ }
++ if(row.id.startsWith('SESSION_END:')){
++  const closeAt=deskSessionCloseAt(now);
++  if(!deskCloseReminderDue(now)||Date.parse(delivery?.closeAt)!==closeAt)return 'SESSION_REMINDER_EXPIRED';
++ }
++ if(row.id.startsWith('DT:')){
++  const active=market?.personalActive?.[delivery?.key];
++  if(!active||market.personalSeen?.[delivery.key]?.closed||active.stage!==delivery.stage||
++   !(Date.parse(delivery.expiresAt)>now)||AlphaIntraday.intradaySession(now)!=='ENTRY')return 'STRATEGY_WITHDRAWN_OR_STALE';
++  // Check the exact observations printed in the queued card as well as the live review.
++  const times=[delivery.tradeAt,delivery.bookAt,active.quote?.tradeAt,active.quote?.bookAt];
++  if(!times.every(t=>{const age=now-Date.parse(t);return age>=0&&age<=10000;}))return 'STRATEGY_WITHDRAWN_OR_STALE';
++ }
++ return null;
++}
+ async function deskFlushAlerts(owner){
+  if(owner.deskAlertWork)return owner.deskAlertWork;
+- owner.deskAlertWork=(async()=>{const storage=owner.ctx.storage;await storage.transaction(async tx=>{const rows=await tx.get(DESK_ALERT_KEY)||[];let changed=false;const next=rows.map(r=>{if(!deskTechnicalAlert(r)||['ACCEPTED','SUPPRESSED'].includes(r.status))return r;changed=true;return {...r,status:'SUPPRESSED',reason:'OWNER_DISABLED_TECHNICAL_PHONE_ALERTS'};});if(changed)await tx.put(DESK_ALERT_KEY,next);});
++ owner.deskAlertWork=(async()=>{
++  const storage=owner.ctx.storage, settings=await deskSettings(owner);
++  await storage.transaction(async tx=>{
++   const rows=await tx.get(DESK_ALERT_KEY)||[];
++   const now=Date.now(), market=rows.some(r=>r.id.startsWith('DT:')&&!['ACCEPTED','SUPPRESSED'].includes(r.status))?await tx.get('desk:v2:market-scanner'):null;
++   const next=rows.map(row=>{
++    if(['ACCEPTED','SUPPRESSED'].includes(row.status))return row;
++    const reason=deskAlertSuppression(row,now,settings,market);
++    return reason?{...row,status:'SUPPRESSED',reason}:row;
++   });
++   if(next.some((row,i)=>row!==rows[i]))await tx.put(DESK_ALERT_KEY,next);
++  });
+   const rows=await storage.get(DESK_ALERT_KEY)||[];
+   for(const row of rows.filter(r=>!['ACCEPTED','SUPPRESSED'].includes(r.status)&&r.nextAt<=Date.now()).slice(0,2)){
++   // A preceding provider request can carry the second message past its cutoff.
++   const currentMarket=row.id.startsWith('DT:')?await storage.get('desk:v2:market-scanner'):null;
++   const reason=deskAlertSuppression(row,Date.now(),settings,currentMarket);
++   if(reason){
++    await storage.transaction(async tx=>{
++     const queue=await tx.get(DESK_ALERT_KEY)||[];
++     await tx.put(DESK_ALERT_KEY,queue.map(r=>r.id===row.id&&r.status!=='ACCEPTED'?{...r,status:'SUPPRESSED',reason}:r));
++    });
++    continue;
++   }
+    let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
+    await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id?r:{...r,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
+   }
+@@ -8385,11 +8890,12 @@ async function deskLedgerStatistics(owner){
+  for(let page=0;page<100;page++){
+   const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
+   const entries=[...batch.entries()];
+-  for(const [,r] of entries)compact.push({asset:r.plan?.asset,status:r.status,uncertain:r.uncertain,closedAt:r.closedAt,exit:r.exit?{netR:r.exit.netR}:null});
++  for(const [,r] of entries)compact.push({asset:r.plan?.asset,model:r.plan?.model,entry:Boolean(r.entry),status:r.status,uncertain:r.uncertain,closedAt:r.closedAt,exit:r.exit?{netR:r.exit.netR}:null});
+   if(entries.length<100){complete=true;break;}cursor=entries.at(-1)[0];
+  }
+  const byAsset=Object.fromEntries(["ZEC","BTC"].map(asset=>[asset,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset))]));
+- const value={...AlphaDeskAutonomy.statistics(compact),byAsset,complete,recordCount:compact.length,asOf:new Date().toISOString(),
++ const byStrategy=Object.fromEntries(["BTC","ZEC"].map(asset=>[asset,Object.fromEntries(["DT01","DT02","DT03","DT04","DT05"].map(id=>[id,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset&&r.model===id))]))]));
++ const value={...AlphaDeskAutonomy.statistics(compact),byAsset,byStrategy,complete,recordCount:compact.length,asOf:new Date().toISOString(),
+   superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
+  if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
+  return value;
+@@ -8401,13 +8907,61 @@ async function deskJournal(owner,before=null){
+ }
+ async function deskOperations(owner){
+  const storage=owner.ctx.storage;const [settings,journal,alerts,tapes,health,marketScanner]=await Promise.all([deskSettings(owner),deskJournal(owner),storage.get(DESK_ALERT_KEY),storage.list({prefix:'desk:v2:tape:'}),storage.get('desk:v2:health'),storage.get('desk:v2:market-scanner')]);
+- return {capability:'desk-autonomy-v1',build:BUILD,settings,journal,alerts:(alerts||[]).slice(0,30),health:health||null,marketScanner:marketScanner||null,notificationPolicy:{technicalPhoneAlerts:false,marketSignals:true,paperEntryAndExit:true},
++ let publicScanner=marketScanner||null;
++ if(marketScanner?.signalCountState){
++  const {signalCountState,...scanner}=marketScanner;
++  const {since,byAsset,byStrategy}=signalCountState;
++  publicScanner={...scanner,signalStatistics:{since,byAsset,byStrategy}};
++ }
++ return {capability:'desk-autonomy-v1',build:BUILD,settings,journal,alerts:(alerts||[]).slice(0,30),health:health||null,marketScanner:publicScanner,notificationPolicy:{technicalPhoneAlerts:false,marketSignals:true,paperEntryAndExit:true},
+   tapes:[...tapes.entries()].filter(([key])=>ASSETS[key.split(':')[3]+'USDT']).map(([key,value])=>{const {ids,...safe}=value;return {asset:key.split(':')[3],venue:key.split(':')[4],...safe};}),
+   analysisMode:'DETERMINISTIC_RULES',customGptInvoked:false,llmConfigured:false,liquidationMap:{available:false,reason:'需要授权的模型热图接口；深度挂单不是清算地图'}};
+ }
++function sleepingAt(now,settings){
++ const minute=Math.floor((now+28800000)/60000)%1440;
++ const start=settings.sleepStartMinute??1410,end=settings.sleepEndMinute??480;
++ return start>end?minute>=start||minute<end:minute>=start&&minute<end;
++}
++async function deskPreference(owner,value){
++ const storage=owner.ctx.storage;
++ let patch;
++ if(value.action==='sleep-window'){
++  if(![value.start,value.end].every(v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v))||!['yes','no'].includes(value.extreme))return 400;
++  const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3));
++  patch={sleepStartMinute:minutes(value.start),sleepEndMinute:minutes(value.end),allowNightExtreme:value.extreme==='yes'};
++ }
++ return storage.transaction(async tx=>{
++  const settings=(await tx.get(DESK_AUTOMATION_KEY))??{enabled:true};
++  if(patch){await tx.put(DESK_AUTOMATION_KEY,{...settings,...patch});return 200;}
++  const rules=settings.priceRules||[];
++  if(value.action==='remove-price'){await tx.put(DESK_AUTOMATION_KEY,{...settings,priceRules:rules.filter(r=>r.id!==value.id)});return 200;}
++  if(!['BTC','ZEC'].includes(value.asset)||!['above','below'].includes(value.side)||!['yes','no'].includes(value.night)||!(Number(value.price)>0&&Number.isFinite(Number(value.price))))return 400;
++  const price=Number(value.price),live=rules.filter(r=>!r.triggeredAt);
++  if(live.some(r=>r.asset===value.asset&&r.side===value.side&&r.price===price))return 200;
++  if(live.length>=32)return 409;
++  const rule={id:crypto.randomUUID(),asset:value.asset,side:value.side,price,night:value.night==='yes',createdAt:Date.now()};
++  await tx.put(DESK_AUTOMATION_KEY,{...settings,priceRules:[...live,...rules.filter(r=>r.triggeredAt).slice(-20),rule]});return 200;
++ });
++}
++async function deskPriceAlerts(tx,snapshot,now){
++ const settings=await tx.get(DESK_AUTOMATION_KEY);if(!settings?.priceRules?.some(r=>!r.triggeredAt))return;
++ let changed=false;const next=[];
++ for(const r of settings.priceRules){
++  const q=AlphaDeskDecision.deskQuote(snapshot.assets?.[r.asset+'USDT']?.ticker,now);
++  if(r.triggeredAt||!q.ready||!q.independent||Date.parse(q.tradeAt)<=r.observedAt){next.push(r);continue;}
++  const inside=r.side==='above'?q.last>=r.price:q.last<=r.price;
++  const hit=r.inside===false&&inside;
++  if(hit&&(r.night||!sleepingAt(now,settings)))await deskQueueAlert(tx,'PRICE:'+r.id,'聚流｜'+r.asset+' 自定义价格到达','欧易永续真实成交 '+q.last+'，买一/卖一 '+q.bid+'/'+q.ask+'。'+(r.side==='above'?'上穿 ':'下穿 ')+r.price+'。',{expiresAt:new Date(now+300000).toISOString(),night:r.night});
++  next.push({...r,inside,observedAt:Date.parse(q.tradeAt),...(hit?{triggeredAt:now}:{})});changed=true;
++ }
++ if(changed)await tx.put(DESK_AUTOMATION_KEY,{...settings,priceRules:next});
++}
+ async function deskControl(owner,input){
+  // Only the existing signed private Site bridge reaches this function.
+  const storage=owner.ctx.storage,value=input.value;
++ if(['sleep-window','add-price','remove-price'].includes(value?.action)){
++  const status=await deskPreference(owner,value);return {status,body:status===200?await deskOperations(owner):{error:'价格或时段设置无效，或提醒数量已满'}};
++ }
+  if(!value||!['enable','pause','test-notification','confirm-receipt','history'].includes(value.action))return {status:400,body:{error:'UNKNOWN_DESK_ACTION'}};
+  if(value.action==='history'){
+   if(value.before&&(!String(value.before).startsWith(DESK_JOURNAL_PREFIX)||String(value.before).length>200))return {status:400,body:{error:'INVALID_HISTORY_CURSOR'}};
+@@ -8478,7 +9032,7 @@ async function captureDeskPlans(owner,result,snapshot){
+     owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
+     await tx.put(key,AlphaDeskAutonomy.createRecord(plan,now));await tx.put(pointer,key);await tx.put(eventPointer,key);if(setupPointer)await tx.put(setupPointer,key);active.push(key);await tx.put(DESK_ACTIVE_KEY,active);
+     if(settings.enabled)await deskQueueAlert(tx,'PLAN:'+plan.id,'聚流｜'+plan.asset+' 正式模拟计划',
+-     plan.model+' '+(plan.direction==='LONG'?'做多':'做空')+'，等待进入 '+plan.low+'–'+plan.high+'。止损 '+plan.stop+'，第一目标 '+plan.target+'。有效至 '+plan.expiresAt+'。');
++     plan.model+' '+(plan.direction==='LONG'?'做多':'做空')+'，等待进入 '+plan.low+'–'+plan.high+'。止损 '+plan.stop+'，第一目标 '+plan.target+'。有效至 '+plan.expiresAt+'。',{expiresAt:plan.expiresAt,eventAt:plan.capturedAt});
+     return plan;
+    });
+    if(settings.enabled&&keepWatching)await DeskBridge.discover(owner,keepWatching);
+@@ -8504,6 +9058,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+    const updated=AlphaDeskAutonomy.advance(old,quotes[old.plan.asset],Date.now(),reviewed);
+    // Persist the lifecycle transition and its notification in the same transaction.
+    await storage.transaction(async tx=>{
++    if(deskCloseReminderDue(Date.now()))await deskQueueCloseReminder(tx,old,Date.now());
+     const material=updated.status!==old.status || updated.gaps!==old.gaps || updated.uncertain!==old.uncertain;
+     const elapsed=Date.parse(updated.lastQuoteAt)-Date.parse(saved.lastQuoteAt);
+     if(material || (updated.lastQuoteAt!==saved.lastQuoteAt && (!saved.lastQuoteAt || elapsed>=(old.status==='OPEN'?10000:60000))))await tx.put(key,updated);
+@@ -8519,7 +9074,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+    if(updated.status!==old.status||updated.uncertain!==old.uncertain)owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
+    if(['WAITING','OPEN'].includes(updated.status)){next.push(key);owner.deskLastQuote.set(key,updated.lastQuoteAt);}else owner.deskLastQuote.delete(key);
+   }
+-  if(JSON.stringify(active)!==JSON.stringify(next))await storage.put(DESK_ACTIVE_KEY,next);
++  const finished=active.filter(key=>!next.includes(key));
++  if(finished.length)await storage.transaction(async tx=>{
++   const current=await tx.get(DESK_ACTIVE_KEY)||[];
++   await tx.put(DESK_ACTIVE_KEY,current.filter(key=>!finished.includes(key)));
++  });
+  });
+ }
+ async function recordDeskTape(owner,asset,venues){

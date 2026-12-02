@@ -1,0 +1,22 @@
+name: Encrypted production desk recovery copy
+on:
+  push:
+    branches: [ops/desk-state-backup]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: crypto-alpha-production-maintenance
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.repository == 'iwiiiuzZ/-crypto-alpha-api-v17-canary' && (github.ref == 'refs/heads/ops/desk-state-backup' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Archive and validate current desk state
+        uses: ./.github/actions/desk-state-backup
+        with:
+          cloudflare-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          scanner-token: ${{ secrets.SCANNER_TOKEN }}

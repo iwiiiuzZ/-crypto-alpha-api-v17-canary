@@ -36,6 +36,12 @@ jobs:
       - name: Regression gate for rollback tooling
         if: github.ref == 'refs/heads/main' && inputs.operation == 'rollback'
         run: npm test
+      - name: Archive and validate current desk state
+        if: github.ref == 'refs/heads/main' && inputs.operation == 'deploy' && hashFiles('ops/desk-production-baseline.json') != ''
+        uses: ./.github/actions/desk-state-backup
+        with:
+          cloudflare-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          scanner-token: ${{ secrets.SCANNER_TOKEN }}
       - name: Checked deployment
         if: github.ref == 'refs/heads/main' && inputs.operation == 'deploy'
         env:

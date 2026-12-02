@@ -1,0 +1,31 @@
+{
+  "capturedAt": "2026-12-02T19:54:17.376Z",
+  "deploymentId": "0af07ad0-ce74-4d27-a029-affe73202286",
+  "versionId": "c586962d-15b8-4855-b28d-69424db0c464",
+  "namespaceFingerprint": "aedfbcd14cd1",
+  "archiveSha256": "707b4a6be0811fb76d7b3f827ce6ce671cf9d7d3de99e7df5374ecdbab514591",
+  "encryptedSha256": "d99ff25b4f6124916d1723b0a5c6138ba0553be2d52ba3c0b21c2acd6f1cb44f",
+  "integrity": "ok",
+  "ownerKvNonempty": true,
+  "walIncluded": true,
+  "artifact": {
+    "id": 15647370497,
+    "name": "desk-recovery-46957240668",
+    "size_in_bytes": 12849312,
+    "url": "https://api.github.com/repos/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/artifacts/15647370497",
+    "archive_download_url": "https://api.github.com/repos/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/artifacts/15647370497/zip",
+    "expired": false,
+    "created_at": "2026-12-02T19:54:19Z",
+    "expires_at": "2026-12-09T19:54:17Z",
+    "updated_at": "2026-12-02T19:54:19Z",
+    "digest": "sha256:eaf2360c1ee3531565249566b95943011b280d39c65e0a4dec842c64287e9244",
+    "workflow_run": {
+      "id": 46957240668,
+      "repository_id": 1330675774,
+      "head_repository_id": 1330675774,
+      "head_branch": "ops/desk-state-backup",
+      "head_sha": "83a6d4807263685adf6b9da666b2130d87cb1d85"
+    }
+  },
+  "jobId": 143734888026
+}

@@ -14,6 +14,7 @@ const scratch=fs.mkdtempSync(join(tmpdir(),'alpha-desk-macro-'));
 let r5i;
 try {
  fs.writeFileSync(join(scratch,'main-v188.js'),raw);
+ execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r10.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r9.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r8.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r7.patch',import.meta.url))],{cwd:scratch});
@@ -47,7 +48,7 @@ for(const available of [true,false]){
  const f=fixture(),m=f.market(),at=new Date(f.now()-1000).toISOString();
  m.newsContext={status:'PARTIAL_VERIFIED_FEEDS',checkedAt:at,sources:{JIN10:{status:'ok',fetchedAt:at}},recentRiskHeadlines:[],upcomingEvents:[],macroReferences:{revision:'27.6.3-macro-reference-h1',sources:ids.map(id=>({id,status:available?'ok':'unavailable',fetchedAt:available?at:null,reason:available?null:'UPSTREAM_HTTP_429',data:available?{weekEnding:'2026-09-26'}:null}))}};
  f.setMarket(m);await f.t.runDiscovery(f.env);const status=await f.t.scannerStatus(f.env),receipts=status.diagnostics.macroReferenceReceipts;
- assert.equal(receipts.sources.length,6);assert.ok(Date.parse(receipts.consumedAt)>=Date.parse(at));
+ assert.equal(receipts.sources.length,4);assert.ok(receipts.sources.every(r=>!['ETHA_HOLDINGS','OKX_ETH_OPTIONS'].includes(r.source)));assert.ok(Date.parse(receipts.consumedAt)>=Date.parse(at));
  assert.ok(receipts.sources.every(s=>s.status===(available?'ok':'unavailable')));
  assert.equal(status.diagnostics.newsSourceReceipts.JIN10.status,'ok');
  assert.ok(JSON.stringify(status).length<=24000);assert.equal(status.backendIdentity.matched,true);
@@ -61,3 +62,11 @@ assert.equal(reconcileMacroReferences(context,status,{now:auditNow,build}).passe
 const unconsumed=structuredClone(status);unconsumed.diagnostics.macroReferenceReceipts.sources[0].fetchedAt=new Date(auditNow-2000).toISOString();assert.equal(reconcileMacroReferences(context,unconsumed,{now:auditNow,build}).passed,false);
 const stale=structuredClone(context);stale.sources[4].fetchedAt=new Date(auditNow-180001).toISOString();assert.equal(reconcileMacroReferences(stale,status,{now:auditNow,build}).passed,false);
 const wrongBuild=structuredClone(status);wrongBuild.backendIdentity.stateOwnerBuild='old';assert.equal(reconcileMacroReferences(context,wrongBuild,{now:auditNow,build}).passed,false);
+
+const currentBuild='crypto-alpha-worker-v27.6.3-desk-dual-r10';
+const filteredSources=context.sources.filter(s=>!['ETHA_HOLDINGS','OKX_ETH_OPTIONS'].includes(s.id));
+const currentStatus=structuredClone(status);
+Object.assign(currentStatus.backendIdentity,{frontendBuild:currentBuild,stateOwnerBuild:currentBuild});
+currentStatus.diagnostics.macroReferenceReceipts.sources=currentStatus.diagnostics.macroReferenceReceipts.sources.filter(r=>filteredSources.some(s=>s.id===r.source));
+assert.equal(reconcileMacroReferences({sources:filteredSources},currentStatus,{now:auditNow,build:currentBuild}).passed,true);
+assert.equal(reconcileMacroReferences(context,currentStatus,{now:auditNow,build:currentBuild}).passed,false);

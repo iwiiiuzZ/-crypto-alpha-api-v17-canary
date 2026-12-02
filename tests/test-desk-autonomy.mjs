@@ -35,3 +35,44 @@ assert.equal(volatility({timeframes:{'1h':{candles:[]}}},now).threshold,null);
 console.log('PASS autonomy: gated forward entries, frozen revisions, opposite quotes, gaps, RR, expiry, tape dedup, closed 2h/4h baseline');
 
 const {readFileSync}=await import('node:fs');const source=readFileSync(new URL('../main-v188.js',import.meta.url),'utf8');const module=readFileSync(new URL('../modules/desk-autonomy.mjs',import.meta.url),'utf8').replaceAll('export const ','const ').replaceAll('export function ','function ');assert(source.includes(module),'production embedded lifecycle matches tested module');
+
+const history=[
+ {status:'WIN',entry:{},exit:{netR:2},closedAt:'2026-11-01'},
+ {status:'TIME_EXIT',entry:{},exit:{netR:-.5},closedAt:'2026-11-02'},
+ {status:'LOSS',entry:{},exit:{netR:-1},closedAt:'2026-11-03'},
+ {status:'INVALIDATED'},
+ {status:'UNRESOLVED',entry:{},uncertain:true},
+ {status:'OPEN',entry:{}},
+ {status:'WIN',entry:{},exit:{netR:10},uncertain:true}
+];
+const resultStats=statistics(history);
+assert.equal(resultStats.paperEntries,6);
+assert.equal(resultStats.ledgerType,'PAPER');
+assert.equal(resultStats.sampleSize,3);
+assert.equal(resultStats.targetExits,1);
+assert.equal(resultStats.stopExits,1);
+assert.equal(resultStats.timeExits,1);
+assert.equal(resultStats.invalidations,1);
+assert.equal(resultStats.averageWinningR,2);
+assert.equal(resultStats.averageLosingR,-.75);
+assert.equal(resultStats.netExpectancyR,.5/3);
+assert.equal(resultStats.maxDrawdownR,1.5);
+assert.equal(statistics([]).netExpectancyR,null);
+
+const trade = (id,ts) => ({id,ts,price:100,notional:5,side:'buy'});
+const page = trades => ({status:'ok',tradeFresh:true,trades});
+const first = trade('first',now);
+const second = trade('second',now+80000);
+const initial = ingestTape(null,page([first,first]),now);
+assert.equal(initial.buckets[0].count,1);
+const outage = ingestTape(initial,page([]),now+70000);
+assert.equal(outage.status,'unavailable');
+assert.equal(outage.sampledAt,iso(now));
+const recovered = ingestTape(outage,page([first,second,second]),now+80000);
+assert.equal(recovered.segments,1);
+assert.equal(recovered.buckets.reduce((sum,b)=>sum+b.buy,0),5);
+assert.deepEqual(recovered.ids,['first','second']);
+const legacyUnavailable={...outage};
+delete legacyUnavailable.sampledAt;
+assert.equal(ingestTape(legacyUnavailable,page([first,second]),now+80000).segments,1);
+console.log('PASS identical trade IDs, empty pages and interrupted CVD sampling');

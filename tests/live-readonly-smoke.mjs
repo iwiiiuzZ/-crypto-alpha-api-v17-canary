@@ -3,12 +3,16 @@
 // NEVER requests full snapshot or scanner cycles,
 // and never accesses plan, test-push or other authenticated/mutating endpoints.
 import fs from 'node:fs';
-import { DESK_BUILD } from '../ops/desk-release.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('../ops/release-manifest.json',import.meta.url),'utf8'));
-const desk=manifest.build===DESK_BUILD;
+// The production desk pin is data. Importing the deployment implementation
+// drags the build toolchain into this dependency-free public probe.
+const release=JSON.parse(fs.readFileSync(new URL('../ops/desk-owner-release.json',import.meta.url),'utf8'));
+const desk=manifest.build===release.build || manifest.priorLiveBuild===release.build;
 const baseline=JSON.parse(fs.readFileSync(new URL(desk?'../ops/desk-production-baseline.json':'../ops/production-baseline.json',import.meta.url),'utf8'));
-if(desk&&baseline.build!==manifest.priorLiveBuild)throw Error('PINNED_PRIOR_DESK_BUILD_MISMATCH');
-const allowedBuild=build=>build===baseline.build||(desk&&build===manifest.build);
+if(desk && baseline.build!==release.priorLiveBuild && baseline.build!==release.build)throw Error('PINNED_PRIOR_DESK_BUILD_MISMATCH');
+const allowedBuild=build=>desk
+  ? build===manifest.priorLiveBuild||build===manifest.build
+  : build===baseline.build;
 if(!baseline.build||!baseline.apiVersion)throw Error('PINNED_PRODUCTION_BASELINE_REQUIRED');
 const base="https://crypto-alpha-api-v17-canary.id-mranran.workers.dev";
 let failed=false;

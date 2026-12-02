@@ -1,0 +1,24 @@
+name: Archive desk recovery copy
+description: Export encrypted production state and validate SQLite restoration
+inputs:
+  cloudflare-token:
+    description: Existing Cloudflare read credential
+    required: true
+  scanner-token:
+    description: Existing private recovery key material
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Verify physical identity, export and test a decrypted copy
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-token }}
+        SCANNER_TOKEN: ${{ inputs.scanner-token }}
+      shell: bash
+      run: node ops/desk-state-backup.mjs "$RUNNER_TEMP/desk-state.enc"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: desk-recovery-${{ github.run_id }}
+        path: ${{ runner.temp }}/desk-state.enc
+        retention-days: 7
+        if-no-files-found: error

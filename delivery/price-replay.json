@@ -1,0 +1,286 @@
+{
+  "source": "Binance USD-M perpetual klines",
+  "scope": "结构代理回放。在信号有效期内逐分钟检查开盘是否进入合格区，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。",
+  "assets": {
+    "BTC": {
+      "scenarios": [
+        {
+          "costBps": 15,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 1,
+              "outside": 0,
+              "rr": 1,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 3,
+              "outside": 0,
+              "rr": 3,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        },
+        {
+          "costBps": 30,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 1,
+              "outside": 0,
+              "rr": 1,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 3,
+              "outside": 0,
+              "rr": 3,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        }
+      ],
+      "start": "2026-08-01T00:00:00+00:00",
+      "end": "2026-10-31T23:45:00+00:00",
+      "bars15m": 8832,
+      "entryWindowChecks": 552,
+      "counts": {
+        "DT01": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT02": {
+          "matched": 4,
+          "geometry": 1
+        },
+        "DT03": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT04": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT05": {
+          "matched": 4,
+          "geometry": 3
+        }
+      }
+    },
+    "ZEC": {
+      "scenarios": [
+        {
+          "costBps": 15,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 2,
+              "outside": 0,
+              "rr": 2,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        },
+        {
+          "costBps": 30,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 2,
+              "outside": 0,
+              "rr": 2,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        }
+      ],
+      "start": "2026-08-01T00:00:00+00:00",
+      "end": "2026-10-31T23:45:00+00:00",
+      "bars15m": 8832,
+      "entryWindowChecks": 552,
+      "counts": {
+        "DT01": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT02": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT03": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT04": {
+          "matched": 2,
+          "geometry": 2
+        },
+        "DT05": {
+          "matched": 0,
+          "geometry": 0
+        }
+      }
+    }
+  }
+}

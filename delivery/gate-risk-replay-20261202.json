@@ -1,0 +1,46 @@
+{
+  "workerSource": "611ecfd55a4fceff23ba23be950fbabf0cf659e4",
+  "scope": "Gate 单所五分钟样本回放，无执行权限",
+  "assets": {
+    "BTC": {
+      "url": "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=BTC_USDT&interval=5m&limit=50",
+      "normalizedJsonSha256": "98129e8a030571219406c135c657806132f47fe84b0b7d03135b711c5348d19e",
+      "samples": 50,
+      "start": "2026-12-02T07:20:00.000Z",
+      "end": "2026-12-02T11:25:00.000Z",
+      "observations": [
+        {
+          "confirmedAt": "2026-12-02T11:00:00.000Z",
+          "flags": [
+            {
+              "name": "OI_CHANGE_PCT",
+              "value": 0.7191749848851625,
+              "threshold": 0.5856098672347654
+            }
+          ],
+          "baselineBuckets": 20
+        }
+      ]
+    },
+    "ZEC": {
+      "url": "https://api.gateio.ws/api/v4/futures/usdt/contract_stats?contract=ZEC_USDT&interval=5m&limit=50",
+      "normalizedJsonSha256": "35d335632518fdbb379e64ab3a98eebeb1254036e20861e127341c83581aa802",
+      "samples": 50,
+      "start": "2026-12-02T07:20:00.000Z",
+      "end": "2026-12-02T11:25:00.000Z",
+      "observations": [
+        {
+          "confirmedAt": "2026-12-02T10:45:00.000Z",
+          "flags": [
+            {
+              "name": "OI_CHANGE_PCT",
+              "value": 0.583762039155511,
+              "threshold": 0.5612237721551672
+            }
+          ],
+          "baselineBuckets": 20
+        }
+      ]
+    }
+  }
+}

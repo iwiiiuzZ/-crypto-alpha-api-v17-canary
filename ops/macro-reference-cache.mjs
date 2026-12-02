@@ -12,11 +12,11 @@ export function summarizeMacroReferences(saved,now=Date.now()){
    fetchedAt:r?.fetchedAt||null,lastAttemptAt:r?.lastAttemptAt||null,lastSuccessAt:r?.lastSuccessAt||null,nextAttemptAt:r?.nextAttemptAt?new Date(r.nextAttemptAt).toISOString():null,httpStatus:r?.httpStatus??null,
    revision:r?.revision||null,transport:r?.transport||'DIRECT',directHttpStatus:r?.directHttpStatus??null,data:fresh?r.data:null};
  });
- return{revision:MACRO_REFERENCE_REVISION,checkedAt:new Date(now).toISOString(),sourceCount:6,availableCount:rows.filter(r=>r.status==='ok').length,sources:rows,dxy:{status:'NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED'},
+ return{revision:MACRO_REFERENCE_REVISION,checkedAt:new Date(now).toISOString(),sourceCount:rows.length,availableCount:rows.filter(r=>r.status==='ok').length,sources:rows,dxy:{status:'NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED'},
   scope:'REFERENCE_CONTEXT_NOT_NEW_TRADE_OR_NOTIFICATION_GATE',allMarketCoverage:false,latestEconomicPublicationVerified:false,tradeDirection:null,openNowAllowed:false};
 }
 export function macroReferenceReceipts(summary,consumedAt){
- return{revision:summary?.revision||MACRO_REFERENCE_REVISION,consumedAt,sources:(summary?.sources||[]).map(r=>({source:r.id,status:r.status,fetchedAt:r.fetchedAt,dataAsOf:r.data?.asOf||r.data?.weekEnding||null,reason:r.reason||null,transport:r.transport||'DIRECT',directHttpStatus:r.directHttpStatus??null})),scope:'SCANNER_CONSUMED_REFERENCE_CONTEXT_NOT_ECONOMIC_EVENT_CONFIRMATION'};
+ return{revision:summary?.revision||MACRO_REFERENCE_REVISION,consumedAt,sources:(summary?.sources||[]).filter(r=>MACRO_REFERENCE_SOURCES.some(s=>s.id===r.id)).map(r=>({source:r.id,status:r.status,fetchedAt:r.fetchedAt,dataAsOf:r.data?.asOf||r.data?.weekEnding||null,reason:r.reason||null,transport:r.transport||'DIRECT',directHttpStatus:r.directHttpStatus??null})),scope:'SCANNER_CONSUMED_REFERENCE_CONTEXT_NOT_ECONOMIC_EVENT_CONFIRMATION'};
 }
 export async function refreshMacroReferenceCache(owner,{fetcher=fetch,now=Date.now,collect=collectMacroReferences}={}){
  if(owner.macroReferenceWork)return owner.macroReferenceWork;
@@ -24,15 +24,18 @@ export async function refreshMacroReferenceCache(owner,{fetcher=fetch,now=Date.n
   const storage=owner.ctx.storage,began=now(),saved=await storage.get(MACRO_REFERENCE_KEY)||{records:{}};
   const envelope=await storage.get(CLAIMS_REFERENCE_RELAY_KEY);
   const relay=envelope?.expiresAt>began?envelope.value:null;
-  let relayChanged=false;
+  let cacheChanged=false;
+  for (const id of ['ETHA_HOLDINGS','OKX_ETH_OPTIONS']) {
+   if (Object.hasOwn(saved.records,id)) { delete saved.records[id]; cacheChanged=true; }
+  }
   for(const spec of MACRO_REFERENCE_SOURCES.filter(s=>s.type==='claims')){
    const r=relay?.records?.[spec.id],old=saved.records?.[spec.id];
    if(r&&age(r.fetchedAt,began)>=-5000&&age(r.fetchedAt,began)<=CLAIMS_RELAY_MAX_AGE_MS&&(!old?.fetchedAt||Date.parse(r.fetchedAt)>Date.parse(old.fetchedAt))){
     saved.records[spec.id]={id:spec.id,status:'ok',revision:MACRO_REFERENCE_REVISION,fetchedAt:r.fetchedAt,lastSuccessAt:r.fetchedAt,lastAttemptAt:old?.lastAttemptAt||r.fetchedAt,nextAttemptAt:old?.nextAttemptAt||0,
-     transport:'AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY',directHttpStatus:old?.directHttpStatus??old?.httpStatus??null,httpStatus:200,data:parseClaimsHtml(r.body,{series:spec.series,now:began})};relayChanged=true;
+     transport:'AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY',directHttpStatus:old?.directHttpStatus??old?.httpStatus??null,httpStatus:200,data:parseClaimsHtml(r.body,{series:spec.series,now:began})};cacheChanged=true;
    }
   }
-  if(relayChanged)await storage.put(MACRO_REFERENCE_KEY,saved);
+  if(cacheChanged)await storage.put(MACRO_REFERENCE_KEY,saved);
   if(saved.leaseUntil>began)return summarizeMacroReferences(saved,began);
   const due=MACRO_REFERENCE_SOURCES.filter(s=>{const r=saved.records?.[s.id];return !r||r.revision!==MACRO_REFERENCE_REVISION||(!(r.nextAttemptAt>began)&&(r.status!=='ok'||(r.transport==='AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY'&&age(r.fetchedAt,began)>CLAIMS_RELAY_MAX_AGE_MS)||age(r.lastAttemptAt,began)>=policy(s).refreshMs));});
   if(!due.length)return summarizeMacroReferences(saved,began);
