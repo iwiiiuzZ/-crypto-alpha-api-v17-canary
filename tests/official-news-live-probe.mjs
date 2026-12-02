@@ -1,6 +1,6 @@
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../main-v188.js",import.meta.url),"utf8").replace(/^export\s+(default\s+)?/gm,(_,d)=>d?"const exported = ":"");
-const {parseNewsXml}=new Function(source+";return {parseNewsXml};")();
+const {parseNewsXml,treasuryDailyUrl,parseTreasuryDailyCsv}=new Function(source+";return {parseNewsXml,treasuryDailyUrl,parseTreasuryDailyCsv};")();
 // Read-only official-source probe. Does not access Cloudflare secrets or private state.
 // HTTP 200 does NOT imply freshness, parse success, or scanner consumption.
 const feeds=[
@@ -24,12 +24,11 @@ for(const feed of feeds){
 }
 // Official daily Treasury 2Y/10Y reference, NOT intraday executable yields.
 try{
- const url='https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv';
- const res=await fetch(url,{headers:{accept:'text/csv'},redirect:'manual',signal:AbortSignal.timeout(12000)});
- const body=await res.text(),rows=body.trim().split(/\r?\n/);
- const header=rows[0]||'';
- const success=res.ok&&rows.length>2&&/2\s*Yr/i.test(header)&&/10\s*Yr/i.test(header);
- console.log(JSON.stringify({source:'US_TREASURY_YIELD_DAILY',httpStatus:res.status,redirected:res.status>=300&&res.status<400,success,rowCount:rows.length,header:header.slice(0,450),lastRow:rows.at(-1)?.slice(0,240),contentBytes:body.length}));
+ const res=await fetch(treasuryDailyUrl(),{headers:{accept:'text/csv'},redirect:'manual',signal:AbortSignal.timeout(12000)});
+ const body=await res.text();
+ const daily=res.ok?parseTreasuryDailyCsv(body):null;
+ const success=Boolean(daily);
+ console.log(JSON.stringify({source:'US_TREASURY_YIELD_DAILY',httpStatus:res.status,success,asOf:daily?.asOf,contentBytes:body.length}));
  if(!success)fail++;
 }catch(e){fail++;console.log(JSON.stringify({source:'US_TREASURY_YIELD_DAILY',success:false,error:String(e.message).slice(0,160)}));}
 if(fail)process.exitCode=1;

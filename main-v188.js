@@ -1417,9 +1417,8 @@ const NEWS_SOURCES = [
 ];
 // Official Treasury end-of-day par yields; never substitute for live US2Y/US10Y quotes.
 const TREASURY_DAILY_SOURCE={id:"US_TREASURY_YIELD_DAILY",seconds:21600,treasury:true};
-function treasuryDailyUrl(now=Date.now()) {
-  const year=new Date(now).getUTCFullYear();
-  return "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"+year+"/all?type=daily_treasury_yield_curve&field_tdr_date_value="+year+"&page&_format=csv";
+function treasuryDailyUrl() {
+  return "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv";
 }
 function parseTreasuryDailyCsv(text,now=Date.now()) {
   if(typeof text!=="string"||text.length>300000)throw new Error("TREASURY_CSV_INVALID_SIZE");
@@ -1732,7 +1731,7 @@ async function coordinatedNewsContext(owner) {
     const relayEnvelope=await owner.ctx.storage.get(BLS_RELAY_STATE_KEY);
     const relay=Number.isFinite(relayEnvelope?.expiresAt)&&relayEnvelope.expiresAt>Date.now()?relayEnvelope.value?.records||{}:{};
     owner.newsDeadlineAt=now+30000;
-    const sources=[{id:"JIN10",seconds:60,jin10:true},...NEWS_SOURCES,{...TREASURY_DAILY_SOURCE,url:treasuryDailyUrl(now)},{id:"NYFED_CALENDAR",seconds:3600,nyfed:true}];let index=0;
+    const sources=[{id:"JIN10",seconds:60,jin10:true},...NEWS_SOURCES,{...TREASURY_DAILY_SOURCE,url:treasuryDailyUrl()},{id:"NYFED_CALENDAR",seconds:3600,nyfed:true}];let index=0;
     const refresh=async s=>{
       const old=records[s.id];
       const alternative=relay[s.id];
