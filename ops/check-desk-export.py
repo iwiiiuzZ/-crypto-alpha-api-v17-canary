@@ -1,0 +1,31 @@
+"""Check an isolated copy of the exported SQLite database, including its WAL."""
+import json
+import shutil
+import sqlite3
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+
+def inspect(archive):
+    with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(archive) as bundle:
+        names = bundle.namelist()
+        if (len(set(names)) != len(names) or "main.sqlite" not in names
+                or set(names) - {"main.sqlite", "main.sqlite-wal"}):
+            raise ValueError("Unexpected or incomplete export")
+        for name in names:
+            with bundle.open(name) as source, (Path(temp) / name).open("xb") as target:
+                shutil.copyfileobj(source, target)
+        database = Path(temp) / "main.sqlite"
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+            db.execute("PRAGMA query_only=ON")
+            if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                raise ValueError("SQLite integrity check failed")
+            if not db.execute('SELECT 1 FROM _cf_KV LIMIT 1').fetchone():
+                raise ValueError("Empty owner state")
+        return {"integrity": "ok", "ownerKvNonempty": True, "walIncluded": "main.sqlite-wal" in names}
+
+
+if __name__ == "__main__":
+    print(json.dumps(inspect(sys.argv[1])))

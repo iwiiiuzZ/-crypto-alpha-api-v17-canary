@@ -59,3 +59,5 @@ B25 修改 ops/desk-release.mjs 与 tests/test-current-release.mjs。下一次�
 2026-12-03 B26，候选 Worker 源 81aa9a2f9d359b45701103da2c70aa7e5d1ecd09。市场订单流模块、内嵌 Worker、版本清单、可逆补丁和回归已同步。生产状态备份及 r10 上线核验仍待完成。
 
 B27 已修复维护回滚读取错误基线。发布仍需取得生产数据恢复点，并在部署后记录新版本的物理身份。
+
+备份采用既有 Cloudflare 命名空间只读导出。核对 ops/desk-state-backup 分支作业结果，只在身份匹配、SQLite/WAL 完整、加密副本可读且上传成功后登记生产备份。待执行 r10 上线及同版本功能验收。
