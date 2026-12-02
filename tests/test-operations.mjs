@@ -116,6 +116,7 @@ await test('actual maintenance rollback CLI rechecks immediately before write an
  const restored={...structuredClone(changed),versions:[{id:target,percentage:100}]};
  const badAfter=structuredClone(restored);badAfter.binding.namespaceFingerprint='foreign';
  for(const scenario of[
+  {name:'desk',desk:true,snapshots:[current,current,restored],ok:true,writes:1},
   {name:'normal',snapshots:[current,current,restored],ok:true,writes:1},
   {name:'changed-before',snapshots:[changed],ok:false,writes:0},
   {name:'changed-between',snapshots:[current,changed],ok:false,writes:0},
@@ -126,7 +127,9 @@ await test('actual maintenance rollback CLI rechecks immediately before write an
  ]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'maintenance-rollback-'));
   try{
-   fs.writeFileSync(path.join(dir,'rollback.mjs'),source);fs.writeFileSync(path.join(dir,'production-baseline.json'),JSON.stringify(baseline));fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify(config));
+   fs.writeFileSync(path.join(dir,'rollback.mjs'),source);fs.writeFileSync(path.join(dir,'release-manifest.json'),JSON.stringify({build:scenario.desk?'worker-desk-dual-r10':'worker-macro-r5i'}));
+   fs.writeFileSync(path.join(dir,scenario.desk?'desk-production-baseline.json':'production-baseline.json'),JSON.stringify(baseline));
+   fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify(config));
    fs.writeFileSync(path.join(dir,'scenario.json'),JSON.stringify({...scenario,target}));
    fs.writeFileSync(path.join(dir,'diagnostics.mjs'),`import fs from 'node:fs';
 const data=JSON.parse(fs.readFileSync(new URL('./scenario.json',import.meta.url)));let reads=0,writes=0;

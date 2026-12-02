@@ -16,7 +16,9 @@ export function assessMaintenanceRollback({baseline,current,targetVersionId}={})
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
 const config=JSON.parse(fs.readFileSync(new URL('./config.json',import.meta.url),'utf8'));
-const baseline=JSON.parse(fs.readFileSync(new URL('./production-baseline.json',import.meta.url),'utf8'));
+const manifest=JSON.parse(fs.readFileSync(new URL('./release-manifest.json',import.meta.url),'utf8'));
+const baselineFile=manifest.build.includes('-desk-dual-')?'./desk-production-baseline.json':'./production-baseline.json';
+const baseline=JSON.parse(fs.readFileSync(new URL(baselineFile,import.meta.url),'utf8'));
 const version=process.env.ROLLBACK_VERSION;
 if(!uuid(version))throw Error('EXPLICIT_VERSION_UUID_REQUIRED');
 const token=process.env.CLOUDFLARE_API_TOKEN;
