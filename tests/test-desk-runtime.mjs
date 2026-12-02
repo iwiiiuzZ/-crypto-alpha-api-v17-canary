@@ -118,6 +118,27 @@ await api.market(zecOwner,{assets:{ZECUSDT:{timeframes:{}}}});
 const zecFrames=state.get('desk:v2:market-scanner').frames.filter(f=>f.asset==='ZEC');
 assert.equal(zecFrames.length,3);assert.ok(zecFrames.every(f=>!f.reason&&f.source==='OKX_USDT_PERPETUAL'));
 
+// Short histories remain available to other scanners while DT03 recovers.
+for(const symbol of ['BTCUSDT','ZECUSDT']){
+ const end=Math.floor(f.now()/900000)*900000;
+ const bars=n=>Array.from({length:n},(_,i)=>({...history[0],ts:at(end-(n-i)*900000)}));
+ let gateReads=0;
+ f.c.shortFeed=async()=>bars(80);
+ f.c.deepFeed=async()=>bars(++gateReads===1?70:145);
+ runInContext('fetchOkxStructureCandles=shortFeed;fetchGateStructureCandles=deepFeed;',f.c);
+ const owner={ctx:{storage:{get:async()=>undefined}}};
+ const sample=async offset=>hourly(owner,symbol,f.now()+offset,true,'15m');
+ const shallow=await sample(0);
+ assert.equal(shallow.length,80);
+ assert.equal(shallow[0].source,'OKX_USDT_PERPETUAL');
+ await sample(1000);
+ assert.equal(gateReads,1);
+ const deep=await sample(60000);
+ assert.equal(deep.length,145);
+ assert.equal(deep[0].source,'GATE_USDT_PERPETUAL');
+ await sample(61000);
+ assert.equal(gateReads,2);
+}
 // A previous installation can have both assets in its watch and paper queues.
 const migration = runInContext('retireEtherMonitoring',f.c);
 const previousStore = new Map([

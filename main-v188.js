@@ -8346,6 +8346,7 @@ function intradaySetups(asset,frames,now){
  const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
  return models.map((id,i)=>{
   const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
+  if(id==='DT03'&&before.length<120)return {...basic,reason:'15M 已收盘历史不足，压缩基准及突破回测合计需要122根'};
   if(id==='DT05'){
    if(!calendarKnown)return {...basic,reason:'美股交易日历尚未覆盖该日期'};
    if(!inCalendar)return {...basic,reason:'美股周末或休市，开盘区间模型停用'};
@@ -8504,7 +8505,8 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
  const lastStart=Math.floor(now/ms)*ms-ms;
  const cache=owner.deskHourHistory||(owner.deskHourHistory=new Map());
  const current=cache.get(key);
- if(current?.lastStart===lastStart&&(current.rows.length||now-current.checkedAt<60000))return current.rows;
+ const required=timeframe==='15m'?122:64; // 120 bars before breakout and retest for DT03.
+ if(current?.lastStart===lastStart&&(current.rows.length>=required||now-current.checkedAt<60000))return current.rows;
  const valid=rows=>{
   const closed=plainCandles(rows).filter(c=>c.confirmed&&Date.parse(c.ts)<=lastStart).slice(-145);
   if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
@@ -8516,8 +8518,11 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
  let rows=valid(record?.candles);
  let source=record?.source;
  for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
-  if(rows.length||!recover)break;
-  try{rows=valid(await read(instrument,timeframe,150));source=venue;}catch{}
+  if(rows.length>=required||!recover)break;
+  try{
+   const candidate=valid(await read(instrument,timeframe,150));
+   if(candidate.length>rows.length){rows=candidate;source=venue;}
+  }catch{}
  }
  const candles=rows.map(c=>({ts:c.ts,o:c.open,h:c.high,l:c.low,c:c.close,volume:c.volumeBase??c.volumeContracts,confirmed:true,source}));
  if(candles.length||recover)cache.set(key,{lastStart,checkedAt:now,rows:candles});return candles;
@@ -8645,7 +8650,7 @@ async function recordDeskMarketScan(owner,snapshot){
  await Promise.all(Object.entries(snapshot.assets||{}).map(async([symbol,asset])=>{
   const timeframes={...asset.timeframes};
   await Promise.all(['15m','1h','4h'].map(async tf=>{
-   if(tf==='1h'||symbol==='ZECUSDT'){
+   if(tf==='15m'||tf==='1h'||symbol==='ZECUSDT'){
     const bars=await deskClosedBars(owner,symbol,sampleAt,true,tf);
     if(bars.length){timeframes[tf]={status:'ok',quality:{passed:true},recentCandles:bars};return;}
    }

@@ -65,6 +65,7 @@ export function intradaySetups(asset,frames,now){
  const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
  return models.map((id,i)=>{
   const basic={...wait(id,matches[i]?'价格形态成立，待资金、盘口、成本及人工复核':'等待价格形态'),direction:side===1?'LONG':'SHORT',structureMatched:!!matches[i],confirmedAt:new Date(lastClosed).toISOString()};
+  if(id==='DT03'&&before.length<120)return {...basic,reason:'15M 已收盘历史不足，压缩基准及突破回测合计需要122根'};
   if(id==='DT05'){
    if(!calendarKnown)return {...basic,reason:'美股交易日历尚未覆盖该日期'};
    if(!inCalendar)return {...basic,reason:'美股周末或休市，开盘区间模型停用'};
