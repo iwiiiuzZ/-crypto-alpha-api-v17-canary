@@ -8,6 +8,7 @@ const result={source:'Binance USD-M perpetual klines',scope:'结构代理回放�
 function simulate(row,now,minutes,costBps){
  const sign=row.direction==='LONG'?1:-1;
  const worst=sign===1?row.entryHigh:row.entryLow,worstCost=worst*costBps/10000;
+ if(intradaySession(Date.parse(row.structureAt)+intervals['15m'])!=='ENTRY')return 'outsideWindow';
  if((sign*(row.target-worst)-worstCost)/(sign*(worst-row.stop)+worstCost)<2)return 'rr';
  let at=now,entry=null;
  for(;at<Date.parse(row.expiresAt);at+=60000){
@@ -36,7 +37,7 @@ for(const asset of ['BTC','ZEC']){
  }
  const counts=Object.fromEntries(['DT01','DT02','DT03','DT04','DT05'].map(id=>[id,{matched:0,geometry:0}]));
  const minuteFile=path.join(root,asset+'-1m.json'),minutes=new Map(JSON.parse(fs.readFileSync(minuteFile)).map(r=>[Date.parse(r.ts),r]));
- const scenarios=[15,30].map(costBps=>({costBps,models:Object.fromEntries(Object.keys(counts).map(id=>[id,{observed:0,outside:0,rr:0,missing:0,ambiguous:0,samples:[],meanNetR:null,maxDrawdownR:null}]))}));
+ const scenarios=[15,30].map(costBps=>({costBps,models:Object.fromEntries(Object.keys(counts).map(id=>[id,{observed:0,outsideWindow:0,outside:0,rr:0,missing:0,ambiguous:0,samples:[],meanNetR:null,maxDrawdownR:null}]))}));
  let sessions=0;
  for(const bar of bars['15m']){
   const now=Date.parse(bar.ts)+intervals['15m'];

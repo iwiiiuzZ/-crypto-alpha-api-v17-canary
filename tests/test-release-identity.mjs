@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {DESK_BUILD} from '../ops/desk-release.mjs';
 import {createHash} from 'node:crypto';
 const source=fs.readFileSync(new URL('../main-v188.js',import.meta.url));
 const manifest=JSON.parse(fs.readFileSync(new URL('../ops/release-manifest.json',import.meta.url),'utf8'));
@@ -36,6 +37,11 @@ for(const file of ['bls-dispatch-egress.yml','maintenance.yml','r5-controlled-re
  assert.match(yaml,/^\s+GITHUB_ACTIONS_DISPATCH_TOKEN:\s*\$\{\{\s*secrets\.BLS_DISPATCH_TOKEN\s*\}\}\s*$/m,file+' must map the valid repository secret to the existing runtime binding');
 }
 assert.ok(['CANDIDATE_NOT_DEPLOYED','DEPLOYED_AWAITING_FINAL_ACCEPTANCE'].includes(manifest.status));
+if(manifest.status==='CANDIDATE_NOT_DEPLOYED' && build.includes('-desk-dual-')){
+ const baseline=JSON.parse(fs.readFileSync(new URL('../ops/desk-production-baseline.json',import.meta.url),'utf8'));
+ assert.equal(DESK_BUILD,build,'Desk candidate must go through authenticated desk preflight');
+ assert.equal(baseline.build,manifest.priorLiveBuild,'Candidate predecessor must match the physical rollback baseline');
+}
 if(manifest.status==='DEPLOYED_AWAITING_FINAL_ACCEPTANCE'){
  const baseline=JSON.parse(fs.readFileSync(new URL(build.includes('-desk-dual-')?'../ops/desk-production-baseline.json':'../ops/production-baseline.json',import.meta.url),'utf8'));
  assert.equal(baseline.build,build);assert.equal(baseline.sourceGitBlobSha,gitBlob);

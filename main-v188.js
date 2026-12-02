@@ -8332,12 +8332,17 @@ function intradaySetups(asset,frames,now){
  const calendarKnown=/^202[678]-/.test(openingDate);
  const inCalendar=calendarKnown&&weekday>0&&weekday<6&&!closures.has(openingDate);
  const reference=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).slice(-6).map(mirror);
+ const priorHourly=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).map(mirror);
+ // A pivot is observable only after both adjacent hourly candles have closed.
+ // Prefer the most recent hourly level that the breakout and retest both accept.
+ const hourlyBreak=priorHourly.findLast((r,k)=>k>0&&k+1<priorHourly.length&&
+  r.h>priorHourly[k-1].h&&r.h>priorHourly[k+1].h&&retest(r.h));
+ const breakoutLevel=hourlyBreak?.h??boundary;
  const box=compression(before);
  const pullback=reference.length===6&&trigger.l<=high(reference)&&trigger.c>=high(reference)&&trigger.volume<volume&&last.c>trigger.h&&last.volume>volume;
- const matches=[pullback,ratio>=1.5&&retest(boundary),box&&ratio>=1.8&&retest(box.high),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
+ const matches=[pullback,ratio>=1.5&&retest(breakoutLevel),box&&ratio>=1.8&&retest(box.high),trigger.l<floor&&trigger.c>floor&&last.c>trigger.h,inCalendar&&opening&&retest(opening.h)&&ratio>=1.5];
  const lastClosed=Date.parse(last.ts)+quarter;
- const zoneAnchors=[reference.length?high(reference):null,boundary,box?.high,floor,opening?.h];
- const priorHourly=hour.filter(r=>Date.parse(r.ts)+4*quarter<=Date.parse(trigger.ts)).map(mirror);
+ const zoneAnchors=[reference.length?high(reference):null,breakoutLevel,box?.high,floor,opening?.h];
  const atr=mean(before.slice(-14).map((r,i)=>{const prev=before.at(i-15);return Math.max(r.h-r.l,Math.abs(r.h-prev.c),Math.abs(r.l-prev.c));}));
  const sessionEnd=Math.floor((now+28800000)/86400000)*86400000-28800000+1380*60000;
  return models.map((id,i)=>{
@@ -8356,7 +8361,7 @@ function intradaySetups(asset,frames,now){
   if(!targets.length||!(protection<anchor))return {...basic,reason:'缺少已确认第一目标或有效结构保护'};
   const edge=[anchor*side,upper*side].sort((a,b)=>a-b);
   return {...basic,structureAt:trigger.ts,entryLow:edge[0],entryHigh:edge[1],stop:protection*side,target:Math.min(...targets)*side,atr15:atr,
-   expiresAt:new Date(Math.min(lastClosed+quarter,sessionEnd)).toISOString(),eventKey:[asset,side,trigger.ts].join(':'),parameterStatus:'INITIAL_REPLAY_ONLY'};
+   expiresAt:new Date(Math.min(lastClosed+quarter,sessionEnd)).toISOString(),eventKey:[asset,side,trigger.ts,anchor*side].join(':'),parameterStatus:'INITIAL_REPLAY_ONLY'};
  });
 }
 return {intradaySetups,intradaySession};

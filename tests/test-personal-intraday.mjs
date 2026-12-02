@@ -176,6 +176,44 @@ for(const symbol of ['BTC','ZEC'])for(const short of [false,true]){
 }
 console.log('PASS review levels 0–3 with missing tape, stale trade, OI and equity filters; manual-only across 20 asset/model/direction combinations');
 const groupEvents=runInContext('deskPersonalEvents',fixture().c);
+// The opening range and the 20-bar breakout may coincide or target different
+// actual prices within the same breakout candle.
+for(const asset of ['BTC','ZEC'])for(const short of [false,true]){
+ const frames=priceFixture('DT02',short);
+ const read=()=>intradaySetups(asset,frames,t).filter(row=>['DT02','DT05'].includes(row.id));
+ const grouped=rows=>Object.values(groupEvents(rows.map(row=>({...row,stage:3}))));
+ const shared=read();
+ assert.ok(shared.every(row=>row.eventKey));
+ assert.equal(grouped(shared).length,1);
+ const bars=frames['15m'].recentCandles;
+ const opening=bars.find(row=>row.ts==='2026-07-07T13:30:00.000Z');
+ if(short)opening.l+=.05;
+ else opening.h-=.05;
+ const distinct=read();
+ assert.ok(distinct.every(row=>row.eventKey));
+ assert.equal(grouped(distinct).length,2);
+ assert.equal(distinct[0].eventKey,shared[0].eventKey);
+}
+for(const short of [false,true]){
+ const frames=priceFixture('DT02',short);
+ const bars=frames['15m'].recentCandles;
+ // An older 15m wick puts the rolling boundary beyond this breakout.
+ if(short)bars.at(-8).l=96;
+ else bars.at(-8).h=104;
+ const hourly=frames['1h'].recentCandles;
+ const test=()=>intradaySetups('BTC',frames,t).find(row=>row.id==='DT02');
+ assert.equal(test().eventKey,undefined);
+ const pivot=hourly.at(-15);
+ if(short)pivot.l=99;
+ else pivot.h=101;
+ const accepted=test();
+ assert.ok(accepted.eventKey);
+ assert.equal(short?accepted.entryHigh:accepted.entryLow,short?99:101);
+ // An unresolved last hourly extreme cannot supply a confirmed pivot.
+ if(short){pivot.l=101;hourly.at(-1).l=99;}
+ else {pivot.h=100;hourly.at(-1).h=101;}
+ assert.equal(test().eventKey,undefined);
+}
 for(const stages of [[2,3,3],[3,2,3],[3,3,2]]){
  const setups=stages.map((stage,i)=>({stage,id:'DT0'+(i+1),eventKey:'BTC:long:time'}));
  const event=groupEvents([...setups,setups[0]])['BTC:long:time'];

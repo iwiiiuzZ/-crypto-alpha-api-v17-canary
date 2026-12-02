@@ -1,0 +1,349 @@
+{
+  "source": "Binance USD-M perpetual klines",
+  "scope": "结构代理回放。在信号有效期内逐分钟检查开盘是否进入合格区，假设往返总成本15/30基点。逐分钟检查止损、止盈和23:30退出；同分钟双触达列未决。缺历史欧易盘口、逐笔CVD、实际资金费；各模型独立抽样，非实盘成绩。",
+  "assets": {
+    "BTC": {
+      "scenarios": [
+        {
+          "costBps": 15,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 6,
+              "outsideWindow": 2,
+              "outside": 0,
+              "rr": 4,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        },
+        {
+          "costBps": 30,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 6,
+              "outsideWindow": 2,
+              "outside": 0,
+              "rr": 4,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        }
+      ],
+      "start": "2026-07-01T00:00:00.000Z",
+      "end": "2026-07-31T23:45:00.000Z",
+      "bars15m": 2976,
+      "entryWindowChecks": 186,
+      "counts": {
+        "DT01": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT02": {
+          "matched": 6,
+          "geometry": 6
+        },
+        "DT03": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT04": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT05": {
+          "matched": 0,
+          "geometry": 0
+        }
+      }
+    },
+    "ZEC": {
+      "scenarios": [
+        {
+          "costBps": 15,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 2,
+              "outsideWindow": 2,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        },
+        {
+          "costBps": 30,
+          "models": {
+            "DT01": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT02": {
+              "observed": 2,
+              "outsideWindow": 2,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT03": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT04": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            },
+            "DT05": {
+              "observed": 0,
+              "outsideWindow": 0,
+              "outside": 0,
+              "rr": 0,
+              "missing": 0,
+              "ambiguous": 0,
+              "samples": [],
+              "meanNetR": null,
+              "maxDrawdownR": null
+            }
+          }
+        }
+      ],
+      "start": "2026-07-01T00:00:00.000Z",
+      "end": "2026-07-31T23:45:00.000Z",
+      "bars15m": 2976,
+      "entryWindowChecks": 186,
+      "counts": {
+        "DT01": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT02": {
+          "matched": 4,
+          "geometry": 2
+        },
+        "DT03": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT04": {
+          "matched": 0,
+          "geometry": 0
+        },
+        "DT05": {
+          "matched": 0,
+          "geometry": 0
+        }
+      }
+    }
+  },
+  "sourceArchives": [
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1m/BTCUSDT-1m-2026-07.zip",
+      "sha256": "f18440bb58f0c7e1ff63cbb906132002877c4914540c8aebab920da6937cff73",
+      "rows": 44640
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/15m/BTCUSDT-15m-2026-07.zip",
+      "sha256": "10df439d8404a31fc55ed91fe0169b79db3fa3e7a8c83bc2eb704004eadea1c2",
+      "rows": 2976
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1h/BTCUSDT-1h-2026-07.zip",
+      "sha256": "a09f135066ace6925ce051ddbbdd4345c103423fbe35d32b568942de978dcc7c",
+      "rows": 744
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2026-07.zip",
+      "sha256": "2fff352c045efe78b52785b2dc6d6107ce63c435c5eec9e28f2c247e110afde0",
+      "rows": 186
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/ZECUSDT/1m/ZECUSDT-1m-2026-07.zip",
+      "sha256": "50f537700c8ca6242cfc23c2c86ce2dad48ea3ce2e7756373483f829aa2c638f",
+      "rows": 44640
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/ZECUSDT/15m/ZECUSDT-15m-2026-07.zip",
+      "sha256": "1e85b05a05e0b637dac10677a40ad1aab49e1d7543fbc91e38d0756f6d85f012",
+      "rows": 2976
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/ZECUSDT/1h/ZECUSDT-1h-2026-07.zip",
+      "sha256": "c0f4f0344fee7bb6e03ae2e1aed5ddc4ebd2c4d634a169f00acd64ece5b9b775",
+      "rows": 744
+    },
+    {
+      "url": "https://data.binance.vision/data/futures/um/monthly/klines/ZECUSDT/4h/ZECUSDT-4h-2026-07.zip",
+      "sha256": "fd5d0196ef737a27f04ff584fa3742e9b32143790e771dd62b559496be75f8db",
+      "rows": 186
+    }
+  ],
+  "workerSourceGitBlob": "f69143e3542480bd47cb11c7e81530a8b8bca98c"
+}
