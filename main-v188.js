@@ -7942,13 +7942,22 @@ function statistics(rows) {
 }
 function ingestTape(previous, venue, now) {
   const old=previous||{ids:[],buckets:[],segments:0};
-  if(venue.status!=='ok'||!venue.tradeFresh)return {...old,status:'unavailable',checkedAt:iso(now)};
-  const seen=new Set(old.ids),fresh=venue.trades.filter(t=>!seen.has(String(t.id)));
+  const sampledAt=old.sampledAt ?? (old.status==='sampled' ? old.checkedAt : null);
+  if(venue.status!=='ok'||!venue.tradeFresh||!venue.trades?.length)
+    return {...old,status:'unavailable',checkedAt:iso(now),sampledAt};
+  const seen=new Set(old.ids);
+  const batchIds=new Set();
+  const fresh=venue.trades.filter(trade=>{
+    const id=String(trade.id);
+    if(batchIds.has(id))return false;
+    batchIds.add(id);
+    return !seen.has(id);
+  });
   const overlap=venue.trades.some(t=>seen.has(String(t.id)));
-  const gap=old.checkedAt&&(!overlap||now-Date.parse(old.checkedAt)>75000);
+  const gap=old.buckets.length>0 && (!overlap||!sampledAt||now-Date.parse(sampledAt)>75000);
   const buckets=new Map((gap?[]:old.buckets).filter(b=>b.at>=now-4*3600000).map(b=>[b.at,{...b}]));
   for(const t of fresh){const at=Math.floor(t.ts/60000)*60000;const b=buckets.get(at)||{at,buy:0,sell:0,count:0,first:t.price,last:t.price};b[t.side]+=t.notional;b.count++;b.last=t.price;buckets.set(at,b);}
-  return {status:'sampled',checkedAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:venue.trades.map(t=>String(t.id)),buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
+  return {status:'sampled',checkedAt:iso(now),sampledAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:[...batchIds],buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
     segments:old.segments+(gap?1:0),overlap:!!overlap,continuousCoverageVerified:false,limitation:'后台 REST 去重采样；不是全量逐笔。缺口重启累计区间'};
 }
 

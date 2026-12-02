@@ -1,5 +1,5 @@
 diff --git a/main-v188.js b/main-v188.js
-index 32feafc..611ecfd 100644
+index 32feafc..81aa9a2 100644
 --- a/main-v188.js
 +++ b/main-v188.js
 @@ -79,7 +79,7 @@ function createDeskAiBridge() {
@@ -165,7 +165,7 @@ index 32feafc..611ecfd 100644
    if(now-Date.parse(r.entry.at)>14*86400000)return close('TIME_EXIT','模拟持有满14天，按当前对手价退出',exit);
    // Respect the nearest frozen structural protection; never move it to manufacture reward/risk.
    if(long?exit<=p.invalidation:exit>=p.invalidation)return close('LOSS','触及冻结保护/止损；检查结构失效、执行成本与环境',exit);
-@@ -7872,11 +7924,18 @@ function advance(record, quote, now, reviewPassed=false) {
+@@ -7872,24 +7924,40 @@ function advance(record, quote, now, reviewPassed=false) {
    return r;
  }
  function statistics(rows) {
@@ -187,7 +187,33 @@ index 32feafc..611ecfd 100644
      maxDrawdownR,unresolved:rows.filter(r=>r.status==='UNRESOLVED'||r.uncertain).length,waiting:rows.filter(r=>r.status==='WAITING').length,open:rows.filter(r=>r.status==='OPEN').length,
      notEntered:rows.filter(r=>['EXPIRED','INVALIDATED','MISSED','SUPERSEDED'].includes(r.status)).length,
      limitation:'规则模型前向模拟；报价采样不能证明中间未触线，不是实盘胜率；多方案有相关性，不能视为组合收益'};
-@@ -8083,6 +8142,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+ }
+ function ingestTape(previous, venue, now) {
+   const old=previous||{ids:[],buckets:[],segments:0};
+-  if(venue.status!=='ok'||!venue.tradeFresh)return {...old,status:'unavailable',checkedAt:iso(now)};
+-  const seen=new Set(old.ids),fresh=venue.trades.filter(t=>!seen.has(String(t.id)));
++  const sampledAt=old.sampledAt ?? (old.status==='sampled' ? old.checkedAt : null);
++  if(venue.status!=='ok'||!venue.tradeFresh||!venue.trades?.length)
++    return {...old,status:'unavailable',checkedAt:iso(now),sampledAt};
++  const seen=new Set(old.ids);
++  const batchIds=new Set();
++  const fresh=venue.trades.filter(trade=>{
++    const id=String(trade.id);
++    if(batchIds.has(id))return false;
++    batchIds.add(id);
++    return !seen.has(id);
++  });
+   const overlap=venue.trades.some(t=>seen.has(String(t.id)));
+-  const gap=old.checkedAt&&(!overlap||now-Date.parse(old.checkedAt)>75000);
++  const gap=old.buckets.length>0 && (!overlap||!sampledAt||now-Date.parse(sampledAt)>75000);
+   const buckets=new Map((gap?[]:old.buckets).filter(b=>b.at>=now-4*3600000).map(b=>[b.at,{...b}]));
+   for(const t of fresh){const at=Math.floor(t.ts/60000)*60000;const b=buckets.get(at)||{at,buy:0,sell:0,count:0,first:t.price,last:t.price};b[t.side]+=t.notional;b.count++;b.last=t.price;buckets.set(at,b);}
+-  return {status:'sampled',checkedAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:venue.trades.map(t=>String(t.id)),buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
++  return {status:'sampled',checkedAt:iso(now),sampledAt:iso(now),lastTradeAt:iso(venue.trades.at(-1).ts),ids:[...batchIds],buckets:[...buckets.values()].sort((a,b)=>a.at-b.at).slice(-241),
+     segments:old.segments+(gap?1:0),overlap:!!overlap,continuousCoverageVerified:false,limitation:'后台 REST 去重采样；不是全量逐笔。缺口重启累计区间'};
+ }
+ 
+@@ -8083,6 +8151,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
        return {...current,lastCheckAt:iso(now),...(verified?{lastQuoteVerifiedAt:iso(now)}:{}),reason};
      });
      if (Date.parse(plan.expiresAt) <= now) return end("EXPIRED", "入场事件到期");
@@ -195,7 +221,7 @@ index 32feafc..611ecfd 100644
      const first = planQuote(plan, firstTicker, now);
      if (!first) return keep("真实成交与盘口待复核");
      if (first.stopped) return end("INVALIDATED", "触及结构失效或止损");
-@@ -8092,7 +8152,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+@@ -8092,7 +8161,7 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
        const baseline=(owner.deskVolatility||await storage.get("desk:v2:volatility"))?.[plan.asset];
        const distance=Math.min(Math.abs(first.price-plan.low),Math.abs(first.price-plan.high));
        if(baseline?.threshold>0&&now-Date.parse(baseline.checkedAt)<300000&&distance<=baseline.threshold*.1)
@@ -204,7 +230,7 @@ index 32feafc..611ecfd 100644
        return keep("等待欧易对手价进入净盈亏比合格区",true);
      }
      if (watch.pending?.nextAt > now || watch.lease?.until > now) return null;
-@@ -8124,7 +8184,9 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
+@@ -8124,7 +8193,9 @@ function createDeskBridge({ build, analyse, quote, ensureMonitor, canMonitor, no
        return update(storage,plan,row=>row.lease?.id===lease ? {...row,state:"ACTIVE",lease:null,delivery:null,
          arrivedAt:null,reason:"跨所复核已过有效期，等待重新到区"} : null);
      }
@@ -214,7 +240,7 @@ index 32feafc..611ecfd 100644
      try {
        const verified = await notify(owner, {
          title: plan.asset + (plan.direction === "LONG" ? " 做多" : " 做空") + "｜已到区待终审",
-@@ -8249,11 +8311,120 @@ function buildDeskOpportunityScan(asset,btc) {
+@@ -8249,11 +8320,120 @@ function buildDeskOpportunityScan(asset,btc) {
    return {...audit,models:audit.models.map(model=>model.submodel===range.submodel?reviewed:model)};
  }
  
@@ -335,7 +361,7 @@ index 32feafc..611ecfd 100644
  function scanMarketFrame(asset,timeframe,frame,now){
   const ms=TF[timeframe],blocked=reason=>({asset,timeframe,reason,events:[]});
   if(!ms||frame?.status!=='ok'||frame.quality?.passed!==true||frame.dataFreshness?.state==='stale-on-error')return blocked('FRAME_NOT_VERIFIED');
-@@ -8267,11 +8438,22 @@ function scanMarketFrame(asset,timeframe,frame,now){
+@@ -8267,11 +8447,22 @@ function scanMarketFrame(asset,timeframe,frame,now){
   const avgVolume=mean(prior.map(r=>r.volume)),volumeRatio=avgVolume>0?last.volume/avgVolume:null;
   const resistance=Math.max(...prior.map(r=>r.h)),support=Math.min(...prior.map(r=>r.l)),previous=rows.at(-2),events=[];
   const add=(kind,direction,evidence)=>events.push({id:[SCANNER_POLICY,asset,timeframe,kind,last.ts].join(':'),asset,timeframe,kind,direction,source:last.source??frame.source??null,barAt:last.ts,confirmedAt:new Date(Date.parse(last.ts)+ms).toISOString(),observedAt:new Date(now).toISOString(),price:last.c,evidence,scope:'MARKET_OBSERVATION',executionPermission:false});
@@ -361,7 +387,7 @@ index 32feafc..611ecfd 100644
   // Wilder RSI calculated from the same closed candles. Pivot becomes observable
   // only after two right-hand bars close; no lookahead or intrabar repainting.
   const rsi=Array(rows.length).fill(null);let gain=0,loss=0;
-@@ -8281,17 +8463,57 @@ function scanMarketFrame(asset,timeframe,frame,now){
+@@ -8281,17 +8472,57 @@ function scanMarketFrame(asset,timeframe,frame,now){
    const b=pivots.at(-1),a=pivots.at(-2);
    if(b!==rows.length-3||a===undefined||b-a<3)continue;
    const priceDelta=(high?rows[b].h-rows[a].h:rows[a].l-rows[b].l),rsiDelta=high?rsi[a]-rsi[b]:rsi[b]-rsi[a];
@@ -369,8 +395,7 @@ index 32feafc..611ecfd 100644
 +  const macdDelta=high?macd[a]-macd[b]:macd[b]-macd[a];
 +  if(a>=26&&priceDelta>=.1*atr&&macdDelta>=.05*atr)add(high?'MACD_BEARISH_DIVERGENCE':'MACD_BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'MACD12/26',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstValue:macd[a],secondValue:macd[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,atr,confirmationBars:2});
 +  if(priceDelta>=.1*atr&&rsiDelta>=5)add(high?'BEARISH_DIVERGENCE':'BULLISH_DIVERGENCE',high?'DOWN':'UP',{indicator:'RSI14',firstPivotAt:rows[a].ts,secondPivotAt:rows[b].ts,firstRsi:rsi[a],secondRsi:rsi[b],priorTrend,volumeRatio,boundary:high?rows[b].h:rows[b].l,priceDelta,atr,confirmationBars:2});
-  }
-- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
++ }
 + return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,priorTrend,support,resistance,atr,volumeRatio,events};
 +}
 +function marketPushAllowed(event, now, settings = {}) {
@@ -387,7 +412,8 @@ index 32feafc..611ecfd 100644
 +  return Boolean(event.evidence.externalLevels?.length) && event.evidence.volumeRatio >= 1.5 &&
 +   (event.kind.endsWith('BREAKOUT') || event.kind === 'SWEEP' || event.kind === 'FAKEOUT' ||
 +    (event.kind.endsWith('_WICK') && event.evidence.sweep));
-+ }
+  }
+- return {asset,timeframe,reason:null,source:last.source??frame.source??null,barAt:last.ts,atr,volumeRatio,events};
 + if (event.kind==='SWEEP'||event.kind==='FAKEOUT')return event.evidence.volumeRatio>=1.5;
 + if (event.kind.endsWith('_WICK')) return event.evidence.sweep && event.evidence.volumeRatio >= 1.5;
 + return event.kind.endsWith('BREAKOUT') && Number.isFinite(event.evidence.boundary);
@@ -423,7 +449,7 @@ index 32feafc..611ecfd 100644
  })();
  
  const DESK_AUTOMATION_KEY='desk:v2:automation';
-@@ -8301,24 +8523,25 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
+@@ -8301,24 +8532,25 @@ const DESK_JOURNAL_PREFIX='desk:v2:journal:';
  function deskSerial(owner,fn){const work=(owner.deskLifecycleWork||Promise.resolve()).catch(()=>{}).then(fn);owner.deskLifecycleWork=work;return work.finally(()=>{if(owner.deskLifecycleWork===work)owner.deskLifecycleWork=null;});}
  async function deskSettings(owner){return await owner.ctx.storage.get(DESK_AUTOMATION_KEY)||{enabled:true,policy:AlphaDeskAutonomy.POLICY,enabledBy:'OWNER_REQUEST',createdAt:new Date().toISOString()};}
  function deskTechnicalAlert(row){return /^(DATA|RECOVER|VOLATILITY|GAP):/.test(row.id)||['聚流｜行情数据异常','聚流｜数据恢复','聚流｜波动提醒基线缺失','聚流｜计划跟踪出现数据空档'].includes(row.title);}
@@ -454,7 +480,7 @@ index 32feafc..611ecfd 100644
    if(closed.length<64||Date.parse(closed.at(-1).ts)!==lastStart)return [];
    return closed.every((c,i)=>c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)
     &&Number.isFinite(c.volumeBase??c.volumeContracts)&&(c.volumeBase??c.volumeContracts)>=0
-@@ -8328,49 +8551,322 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
+@@ -8328,49 +8560,322 @@ async function deskClosedBars(owner,symbol,now,recover=false,timeframe='1h'){
   let rows=valid(record?.candles);
   let source=record?.source;
   for(const [venue,read] of [['OKX_USDT_PERPETUAL',fetchOkxStructureCandles],['GATE_USDT_PERPETUAL',fetchGateStructureCandles]]){
@@ -790,7 +816,7 @@ index 32feafc..611ecfd 100644
     let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
     await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id?r:{...r,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
    }
-@@ -8385,11 +8881,12 @@ async function deskLedgerStatistics(owner){
+@@ -8385,11 +8890,12 @@ async function deskLedgerStatistics(owner){
   for(let page=0;page<100;page++){
    const batch=await owner.ctx.storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:100,...(cursor?{end:cursor}:{})});
    const entries=[...batch.entries()];
@@ -805,7 +831,7 @@ index 32feafc..611ecfd 100644
    superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
   if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
   return value;
-@@ -8401,13 +8898,61 @@ async function deskJournal(owner,before=null){
+@@ -8401,13 +8907,61 @@ async function deskJournal(owner,before=null){
  }
  async function deskOperations(owner){
   const storage=owner.ctx.storage;const [settings,journal,alerts,tapes,health,marketScanner]=await Promise.all([deskSettings(owner),deskJournal(owner),storage.get(DESK_ALERT_KEY),storage.list({prefix:'desk:v2:tape:'}),storage.get('desk:v2:health'),storage.get('desk:v2:market-scanner')]);
@@ -868,7 +894,7 @@ index 32feafc..611ecfd 100644
   if(!value||!['enable','pause','test-notification','confirm-receipt','history'].includes(value.action))return {status:400,body:{error:'UNKNOWN_DESK_ACTION'}};
   if(value.action==='history'){
    if(value.before&&(!String(value.before).startsWith(DESK_JOURNAL_PREFIX)||String(value.before).length>200))return {status:400,body:{error:'INVALID_HISTORY_CURSOR'}};
-@@ -8478,7 +9023,7 @@ async function captureDeskPlans(owner,result,snapshot){
+@@ -8478,7 +9032,7 @@ async function captureDeskPlans(owner,result,snapshot){
      owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
      await tx.put(key,AlphaDeskAutonomy.createRecord(plan,now));await tx.put(pointer,key);await tx.put(eventPointer,key);if(setupPointer)await tx.put(setupPointer,key);active.push(key);await tx.put(DESK_ACTIVE_KEY,active);
      if(settings.enabled)await deskQueueAlert(tx,'PLAN:'+plan.id,'聚流｜'+plan.asset+' 正式模拟计划',
@@ -877,7 +903,7 @@ index 32feafc..611ecfd 100644
      return plan;
     });
     if(settings.enabled&&keepWatching)await DeskBridge.discover(owner,keepWatching);
-@@ -8504,6 +9049,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+@@ -8504,6 +9058,7 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
     const updated=AlphaDeskAutonomy.advance(old,quotes[old.plan.asset],Date.now(),reviewed);
     // Persist the lifecycle transition and its notification in the same transaction.
     await storage.transaction(async tx=>{
@@ -885,7 +911,7 @@ index 32feafc..611ecfd 100644
      const material=updated.status!==old.status || updated.gaps!==old.gaps || updated.uncertain!==old.uncertain;
      const elapsed=Date.parse(updated.lastQuoteAt)-Date.parse(saved.lastQuoteAt);
      if(material || (updated.lastQuoteAt!==saved.lastQuoteAt && (!saved.lastQuoteAt || elapsed>=(old.status==='OPEN'?10000:60000))))await tx.put(key,updated);
-@@ -8519,7 +9065,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+@@ -8519,7 +9074,11 @@ async function deskPaperTick(owner,entryPlan=null,ticker=null){
     if(updated.status!==old.status||updated.uncertain!==old.uncertain)owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
     if(['WAITING','OPEN'].includes(updated.status)){next.push(key);owner.deskLastQuote.set(key,updated.lastQuoteAt);}else owner.deskLastQuote.delete(key);
    }

@@ -1,0 +1,30 @@
+{
+  "workerBlob": "81aa9a2f9d359b45701103da2c70aa7e5d1ecd09",
+  "scope": "historical trade page replay, not production or continuous coverage",
+  "results": [
+    {
+      "asset": "BTC",
+      "instrument": "BTC-USDT-SWAP",
+      "ctVal": "0.01",
+      "ctValCcy": "BTC",
+      "firstAt": "2026-12-02T18:36:51.584Z",
+      "lastAt": "2026-12-02T18:36:56.996Z",
+      "uniqueTrades": 100,
+      "overlap": 20,
+      "repeatedPageAdded": 0,
+      "rawSha256": "eb0149049d104d1b2d59f13404c3bf3d0b6b2bbbbf7aa23ebd0fc74c1d30639e"
+    },
+    {
+      "asset": "ZEC",
+      "instrument": "ZEC-USDT-SWAP",
+      "ctVal": "0.01",
+      "ctValCcy": "ZEC",
+      "firstAt": "2026-12-02T18:36:50.104Z",
+      "lastAt": "2026-12-02T18:36:53.014Z",
+      "uniqueTrades": 100,
+      "overlap": 20,
+      "repeatedPageAdded": 0,
+      "rawSha256": "3d6b97371eece2161326d33257ac933b76cd87b2cdc6fd9cc8203fe3db87c3d5"
+    }
+  ]
+}
