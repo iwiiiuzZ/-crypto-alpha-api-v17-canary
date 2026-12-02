@@ -258,3 +258,27 @@ const afterRestart=await api.read({ctx:{storage},env:{}});
 assert.equal(afterRestart.marketScanner.signalStatistics.byStrategy.ZEC.DT04.conditionsMet,1);
 assert.equal(afterRestart.marketScanner.signalStatistics.byAsset.ZEC.observations,1);
 assert.equal('signalCountState' in afterRestart.marketScanner,false);
+
+// Aggregate simultaneous Gate risk observations once. A newly affected side
+// can escalate within cooldown, including when the event contains fewer flags.
+f.advance(Date.parse('2026-10-03T05:00:00Z')-f.now());
+state.delete('desk:v2:market-scanner');
+state.set('desk:v2:automation',{enabled:true});
+state.set('desk:v2:alerts',[]);
+const riskFeed=(flags)=>({assets:{BTCUSDT:{timeframes:{},capitalFlow:{periods:{'5m':{
+ riskObservation:{confirmedAt:at(f.now()),baselineBuckets:20,flags:flags.map(name=>({name,value:10,threshold:5}))}
+}}}}}});
+const scanRisk=async flags=>api.market(owner,riskFeed(flags));
+const notices=()=>state.get('desk:v2:alerts').filter(row=>row.id.startsWith('MARKET:BTC:NEUTRAL:'));
+await scanRisk(['OI_CHANGE_PCT','LONG_LIQ_USD']);
+await scanRisk(['OI_CHANGE_PCT','LONG_LIQ_USD']);
+assert.equal(notices().length,1);
+assert.match(notices()[0].body,/Gate 单所永续/);
+assert.equal(gate(notices()[0],f.now()+301000,{},null),'MARKET_EVENT_EXPIRED_OR_MUTED');
+f.advance(300000);
+await scanRisk(['OI_CHANGE_PCT','LONG_LIQ_USD']);
+assert.equal(notices().length,1);
+f.advance(300000);
+await scanRisk(['SHORT_LIQ_USD']);
+assert.equal(notices().length,2);
+assert.equal(notices()[0].delivery.events[0].executionPermission,false);

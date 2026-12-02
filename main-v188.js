@@ -3481,6 +3481,8 @@ function gateStatsPoint(row, multiplier) {
     sellUsd: Number.isFinite(markPrice) ? shortTakerContracts * multiplier * markPrice : 0,
     openInterestContracts: finite(row?.open_interest),
     openInterestUsd: finite(row?.open_interest_usd),
+    hasLiquidations: [row?.long_liq_usd_new ?? row?.long_liq_usd, row?.short_liq_usd_new ?? row?.short_liq_usd]
+      .every(value => value != null && value !== "" && Number.isFinite(Number(value))),
     longLiquidationUsd: Math.abs(finite(row?.long_liq_usd_new, finite(row?.long_liq_usd, 0))),
     shortLiquidationUsd: Math.abs(finite(row?.short_liq_usd_new, finite(row?.short_liq_usd, 0))),
     accountLongShortRatio: finite(row?.lsr_account),
@@ -3492,6 +3494,36 @@ function gateStatsPoint(row, multiplier) {
   };
 }
 
+// Compare consecutive five-minute observations from this contract only.
+// Require the next timestamp before using a liquidation sample.
+function gateRiskObservation(points, now) {
+  const completedAt = Math.floor(now / 300000) * 300;
+  const window = points.filter(p => p.timestamp <= completedAt).slice(-23);
+  if (window.length !== 23 || window.at(-1).timestamp !== completedAt ||
+      window.some((p,i) => i && p.timestamp !== window[i-1].timestamp + 300)) return null;
+  const closed = window.slice(0,-1);
+  const changes = window.slice(2).map((p,i) => {
+    const prior = window[i+1].openInterestContracts;
+    return prior > 0 && p.openInterestContracts > 0 ? 100*(p.openInterestContracts/prior-1) : null;
+  });
+  const flags = [];
+  const compare = (name, values, minimum) => {
+    if (!values.every(Number.isFinite) || !Number.isFinite(minimum)) return;
+    const history = values.slice(0,-1).map(Math.abs).sort((a,b)=>a-b);
+    const threshold = Math.max(minimum, 1.5*history[Math.ceil(.95*history.length)-1]);
+    const latest = values.at(-1);
+    if (Math.abs(latest)>threshold) flags.push({name,value:latest,threshold});
+  };
+  compare('OI_CHANGE_PCT',changes,0.5);
+  const settlements=closed.slice(1);
+  if(settlements.every(p=>p.hasLiquidations && p.buyUsd+p.sellUsd>0)){
+    const turnover=settlements.slice(0,-1).map(p=>p.buyUsd+p.sellUsd).sort((a,b)=>a-b);
+    const floor=turnover[9]*.01;
+    compare('LONG_LIQ_USD',settlements.map(p=>p.longLiquidationUsd),floor);
+    compare('SHORT_LIQ_USD',settlements.map(p=>p.shortLiquidationUsd),floor);
+  }
+  return flags.length ? {confirmedAt:new Date(completedAt*1000).toISOString(),flags,baselineBuckets:20} : null;
+}
 function aggregateGateStats(points, bars, label) {
   const sample = points.slice(-bars);
   if (!sample.length) return errorModule(`No Gate ${label} capital-flow samples`);
@@ -3540,6 +3572,7 @@ function aggregateGateStats(points, bars, label) {
     startAt: Number.isFinite(sample[0].timestamp) ? new Date(sample[0].timestamp * 1000).toISOString() : null,
     endAt: Number.isFinite(sample.at(-1).timestamp) ? new Date(sample.at(-1).timestamp * 1000).toISOString() : null,
     ...(label === "15m" ? {closedQuarterOi} : {}),
+    ...(label === "5m" ? {riskObservation:gateRiskObservation(points,Date.now())} : {}),
     openInterestReferenceAt: Number.isFinite(oiReference?.timestamp) ? new Date(oiReference.timestamp * 1000).toISOString() : null,
     includesCurrentPartialBucket: true,
   };
@@ -8673,6 +8706,17 @@ async function recordDeskMarketScan(owner,snapshot){
    if(cursors[key]&&Date.parse(cursors[key])>=Date.parse(frame.barAt))continue;
    cursors[key]=frame.barAt;fresh.push(...frame.events);
   }
+  for(const [symbol,asset] of Object.entries(snapshot.assets||{})){
+   const observation=asset.capitalFlow?.periods?.['5m']?.riskObservation;
+   if(!observation || !['BTCUSDT','ZECUSDT'].includes(symbol))continue;
+   const assetName=symbol.replace(/USDT$/,''),key=assetName+':gate-risk';
+   const time=Date.parse(observation.confirmedAt);
+   if(!(now-time>=0&&now-time<300000)||Date.parse(cursors[key])>=time)continue;
+   cursors[key]=observation.confirmedAt;
+   fresh.push({asset:assetName,timeframe:'5m',id:key+':'+time,kind:'GATE_RISK',direction:'NEUTRAL',
+    confirmedAt:observation.confirmedAt,source:'GATE_USDT_PERPETUAL',executionPermission:false,
+    evidence:{extreme:true,classification:'持仓与清算异常',...observation}});
+  }
   const recent=Object.fromEntries(Object.entries(previous.marketCooldown||{}).filter(([,v])=>now-v.at<3600000));
   const groups=new Map();
   for(const e of fresh.filter(e=>settings.enabled&&AlphaDeskMarket.marketPushAllowed(e,now,settings))){
@@ -8680,19 +8724,25 @@ async function recordDeskMarketScan(owner,snapshot){
    const family=extreme?'EXTREME':e.kind==='SWEEP'||e.kind.endsWith('_WICK')?'SWEEP':e.evidence.classification??e.kind;
    const boundary=e.evidence.boundary??null;
    const key=[e.asset,e.direction,family,boundary].join(':');
-   const rank=(e.timeframe==='4h'?3:e.timeframe==='1h'?2:1)+(extreme?5:0);
-   if(recent[key]&&rank<=recent[key].rank)continue;
+   const rank=(e.timeframe==='4h'?3:e.timeframe==='1h'?2:1)+(extreme?5:0)+(e.kind==='GATE_RISK'?e.evidence.flags.length:0);
+   const riskTypes=e.kind==='GATE_RISK'?e.evidence.flags.map(f=>f.name+(f.name==='OI_CHANGE_PCT'?':'+Math.sign(f.value):'')):[];
+   if(recent[key]&&rank<=recent[key].rank&&!riskTypes.some(type=>!recent[key].riskTypes?.includes(type)))continue;
    const group=groups.get(key)||{rank:0,events:[]};
-   group.rank=Math.max(group.rank,rank);group.events.push(e);groups.set(key,group);
+   group.rank=Math.max(group.rank,rank);group.events.push(e);
+   if(riskTypes.length)group.riskTypes=[...new Set([...(recent[key]?.riskTypes||[]),...riskTypes])];
+   groups.set(key,group);
   }
   for(const [key,group] of groups){
    const events=group.events.sort((a,b)=>Date.parse(b.confirmedAt)-Date.parse(a.confirmedAt)),first=events[0];
    const title='聚流｜'+first.asset+' '+[...new Set(events.map(e=>e.timeframe))].join('/')+' '+[...new Set(events.map(e=>e.evidence.classification??AlphaDeskMarket.EVENT_LABELS[e.kind]))].join('/');
-   const lines=events.map(e=>[e.direction==='UP'?'向上':'向下','周期 '+e.timeframe,e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+(e.evidence.volumeRatio?.toFixed(2)??'缺失'),'原结构 '+(e.evidence.priorTrend??'待确认'),'大周期关联 '+(e.evidence.externalLevels?.map(l=>l.timeframe+' '+(l.side==='support'?'支撑':'阻力')+' '+l.price).join('/')||'无已核验的更高周期位置'),'来源 '+(e.source??'单一行情源'),'下一步观察关键位回测与成交方向'].join(' · '));
-   const related=report.personalIntraday.filter(r=>r.asset===first.asset&&r.stage>0&&r.direction===(first.direction==='UP'?'LONG':'SHORT')).map(r=>r.id);
+   const lines=events.map(e=>e.kind==='GATE_RISK'?
+    ['Gate 单所永续，5分钟采样，重点观察','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),
+     ...e.evidence.flags.map(f=>({OI_CHANGE_PCT:'未平仓合约张数变化',LONG_LIQ_USD:'多头清算估值',SHORT_LIQ_USD:'空头清算估值'}[f.name]+' '+f.value.toFixed(2)+(f.name==='OI_CHANGE_PCT'?'%':' USD')+'，异常阈值 '+f.threshold.toFixed(2))),
+     '无独立多空方向；1H/4H 结构及关键价仍以对应周期收盘确认为准','下一步核对欧易实际成交、关键价位及其他交易所资金变化'].join(' · '):[e.direction==='UP'?'向上':'向下','周期 '+e.timeframe,e.timeframe==='4h'?'重点':'关注','北京时间 '+new Date(Date.parse(e.confirmedAt)+28800000).toISOString().slice(11,19),'收盘 '+e.price,'关键位 '+(e.evidence.boundary??'待复核'),'量比 '+(e.evidence.volumeRatio?.toFixed(2)??'缺失'),'原结构 '+(e.evidence.priorTrend??'待确认'),'大周期关联 '+(e.evidence.externalLevels?.map(l=>l.timeframe+' '+(l.side==='support'?'支撑':'阻力')+' '+l.price).join('/')||'无已核验的更高周期位置'),'来源 '+(e.source??'单一行情源'),'下一步观察关键位回测与成交方向'].join(' · '));
+   const related=report.personalIntraday.filter(r=>r.asset===first.asset&&r.stage>0&&first.direction!=='NEUTRAL'&&r.direction===(first.direction==='UP'?'LONG':'SHORT')).map(r=>r.id);
    lines.push('同期同向策略 '+(related.join('/')||'无'));
    await deskQueueAlert(tx,'MARKET:'+key+':'+first.confirmedAt,title,lines.join('\n'),{events});
-   recent[key]={at:now,rank:group.rank};
+   recent[key]={at:now,rank:group.rank,...(group.riskTypes?{riskTypes:group.riskTypes}:{})};
   }
   report.marketCooldown=recent;
   const active=deskPersonalEvents(report.personalIntraday);
