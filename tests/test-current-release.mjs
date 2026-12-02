@@ -35,3 +35,19 @@ assert.equal(predecessor.requiredNewsCoveragePassed, false);
 assert.deepEqual(evidence.unavailableSources, ['US_TREASURY_YIELD_DAILY']);
 assert.equal(evidence.result, 'DEGRADED');
 console.log('PASS recorded r9 physical scanner window and outstanding source failure');
+
+const {postflightObservation} = await import('../ops/desk-release.mjs');
+const start = Date.parse(evidence.samples[0].readAt);
+const observe = (previous, t, physical = evidence.before, now = t) =>
+  postflightObservation(previous, physical, new Date(t).toISOString(), now);
+const first = observe(null, start);
+assert.equal(first.count, 1);
+assert.equal(observe(first, start, evidence.after, start + 15_000).count, 1);
+assert.equal(observe(first, start + 15_000).count, 2);
+assert.equal(observe(first, start - 1).count, 1);
+assert.equal(observe(first, start + 15_000, {...evidence.before, deploymentId: 'changed'}).count, 1);
+assert.equal(observe(first, start + 15_000, {...evidence.before, versions: [{id: 'other', percentage: 100}]}).count, 1);
+assert.equal(observe(first, start, evidence.before, start + 60_000), null);
+assert.equal(observe(first, start, evidence.before, start - 1), null);
+assert.equal(observe(first, start, {...evidence.before, versions: [{id: first.versionId, percentage: 50}]}), null);
+console.log('PASS deployment convergence excludes cached, stale and mixed physical observations');

@@ -48,11 +48,26 @@ export async function deskPreflight(config, baseline, env = process.env) {
     namespaceFingerprint: cloudflare.binding?.namespaceFingerprint }));
 }
 
+// Count distinct, fresh observations from one physical Worker deployment.
+export function postflightObservation(previous, cloudflare, capturedAt, now) {
+  const version = cloudflare?.versions?.[0];
+  const captured = Date.parse(capturedAt);
+  if (!cloudflare?.singleVersion || cloudflare.versions?.length !== 1 ||
+      !cloudflare.deploymentId || !version?.id || version.percentage !== 100 ||
+      !Number.isFinite(captured) || captured > now || now - captured >= 60_000) return null;
+  const current = {deploymentId: cloudflare.deploymentId, versionId: version.id, captured, count: 1};
+  if (previous?.deploymentId === current.deploymentId && previous.versionId === current.versionId) {
+    if (captured === previous.captured) return previous;
+    if (captured > previous.captured) current.count = previous.count + 1;
+  }
+  return current;
+}
+
 export async function deskPostflight(config, manifest, env = process.env) {
   const modelNames = "A1,A2,B1,B2,C1,C2,D1,D2";
   const symbols = ["BTC", "ZEC"];
   const deadline = Date.now() + 600_000;
-  let matches = 0, lastState = "";
+  let observation = null, lastState = "";
   while (Date.now() < deadline) {
     try {
       const fast = await requestJson(fetch, config.origin + "/?view=fast");
@@ -76,8 +91,8 @@ export async function deskPostflight(config, manifest, env = process.env) {
           && scanner.diagnostics?.stateReadSucceeded === true && desk.origin === "shared-worker" && desk.build === manifest.build
           && Object.keys(desk.assets).length===2 && modelsOk && liquidityRechecksFresh && cloudflare.bindingMatches === true && cloudflare.singleVersion
           && cloudflare.binding?.namespaceFingerprint === "aedfbcd14cd1";
-        matches = healthy ? matches + 1 : 0;
-        if (matches >= 2) {
+        observation = healthy ? postflightObservation(observation, cloudflare, desk.capturedAt, Date.now()) : null;
+        if (observation?.count >= 2) {
           console.log(JSON.stringify({ stage: "desk-postflight", build: manifest.build, deploymentId: cloudflare.deploymentId,
             versionId: cloudflare.versions[0].id, namespaceFingerprint: cloudflare.binding.namespaceFingerprint, twoModelSets: true,
             liquidityRechecksFresh, assets: Object.fromEntries(symbols.map(symbol => [symbol, { ready: desk.assets[symbol].ready,
@@ -87,10 +102,10 @@ export async function deskPostflight(config, manifest, env = process.env) {
           return;
         }
       } else {
-        matches = 0;
+        observation = null;
       }
     } catch {
-      matches = 0;
+      observation = null;
     }
     await delay(Math.min(15_000, Math.max(0, deadline - Date.now())));
   }
