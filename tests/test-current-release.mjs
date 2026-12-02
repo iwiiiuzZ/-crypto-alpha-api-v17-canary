@@ -10,3 +10,28 @@ const changes=[v=>v.baseline.autonomousWindowPassed=false,v=>v.baseline.status='
 for(const change of changes){const value=structuredClone(good);change(value);assert.equal(assessCurrentRelease(value).alreadyDeployed,false);}
 assert.equal(assessCurrentRelease({}).alreadyDeployed,false);
 console.log(JSON.stringify({passed:true,cases:changes.length+2,scope:'EXACT_SOURCE_IDEMPOTENCY_FAIL_CLOSED_NO_CLOUDFLARE_MUTATION'}));
+
+const {readFileSync} = await import('node:fs');
+const predecessor = JSON.parse(readFileSync(new URL('../ops/desk-production-baseline.json', import.meta.url)));
+const evidence = predecessor.autonomousWindowEvidence;
+assert.equal(evidence.operationalPassed, true);
+for (const name of ['observationWindow','versionIdentity','independentHealth','autonomousSamples','minuteScanner','newEightModelReview','newsConsumer']) {
+  assert.equal(evidence.gates[name], true, name);
+}
+for (const physical of [evidence.before, evidence.after]) {
+  assert.equal(physical.deploymentId, predecessor.deploymentId);
+  assert.deepEqual(physical.versions, [{id: predecessor.versionId, percentage: 100}]);
+  assert.equal(physical.binding.namespaceFingerprint, predecessor.namespaceFingerprint);
+}
+assert.ok(evidence.samples.length >= 3);
+for (const sample of evidence.samples) {
+  assert.equal(sample.owner, predecessor.build);
+  assert.equal(sample.build, predecessor.build);
+  assert.equal(sample.matched && sample.stateReadSucceeded, true);
+  assert.ok(Date.parse(sample.lastSuccessfulCycleAt) <= Date.parse(sample.readAt));
+}
+assert.ok(Date.parse(evidence.samples.at(-1).lastSuccessfulCycleAt) > Date.parse(evidence.samples[0].lastSuccessfulCycleAt));
+assert.equal(predecessor.requiredNewsCoveragePassed, false);
+assert.deepEqual(evidence.unavailableSources, ['US_TREASURY_YIELD_DAILY']);
+assert.equal(evidence.result, 'DEGRADED');
+console.log('PASS recorded r9 physical scanner window and outstanding source failure');
