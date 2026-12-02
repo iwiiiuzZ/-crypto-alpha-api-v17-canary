@@ -1,0 +1,16 @@
+{
+  "stage": "staged-desk-version",
+  "candidateVersion": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
+  "sourceBlob": "81aa9a2f9d359b45701103da2c70aa7e5d1ecd09",
+  "modules": [
+    {
+      "name": "main-v188.js",
+      "type": "application/javascript+module",
+      "digest": "c36790cb8f663e32344c20a4ba47c30e8cb62c57e7f53267daf25e69bf0aa347"
+    }
+  ],
+  "liveVersion": "c586962d-15b8-4855-b28d-69424db0c464",
+  "liveDeployment": "0af07ad0-ce74-4d27-a029-affe73202286",
+  "productionTrafficSwitched": false,
+  "jobUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/46996518794/job/143877307287"
+}

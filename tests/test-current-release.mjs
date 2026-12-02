@@ -51,3 +51,45 @@ assert.equal(observe(first, start, evidence.before, start + 60_000), null);
 assert.equal(observe(first, start, evidence.before, start - 1), null);
 assert.equal(observe(first, start, {...evidence.before, versions: [{id: first.versionId, percentage: 50}]}), null);
 console.log('PASS deployment convergence excludes cached, stale and mixed physical observations');
+
+const {ownsDeployment}=await import('../ops/promote-desk-version.mjs');
+assert.equal(ownsDeployment(evidence.before,predecessor,predecessor.versionId,predecessor.deploymentId),true);
+for(const modify of [s=>s.deploymentId='other',s=>s.versions[0].id='other',s=>s.versions[0].percentage=99,
+ s=>s.versions.push(s.versions[0]),s=>s.binding.namespaceFingerprint='other',s=>s.bindingMatches=false]){
+ const snapshot=structuredClone(evidence.before);modify(snapshot);
+ assert.equal(ownsDeployment(snapshot,predecessor,predecessor.versionId,predecessor.deploymentId),false);
+}
+
+const {mkdtempSync,writeFileSync,readFileSync:read,rmSync}=await import('node:fs');
+const {tmpdir}=await import('node:os');
+const {join}=await import('node:path');
+const {pathToFileURL}=await import('node:url');
+const dir=mkdtempSync(join(tmpdir(),'desk-promotion-'));
+const receipt=JSON.parse(read(new URL('../ops/desk-staged-version.json',import.meta.url)));
+const previousFetch=globalThis.fetch;
+try{
+ for(const file of ['promote-desk-version.mjs','desk-staged-version.json'])
+   writeFileSync(join(dir,file),read(new URL('../ops/'+file,import.meta.url)));
+ writeFileSync(join(dir,'desk-content-audit.mjs'),'export async function versionModules(){return globalThis.deskTest.modules}');
+ writeFileSync(join(dir,'diagnostics.mjs'),'export async function cloudflareSnapshot(){return globalThis.deskTest.snap};export async function requestJson(){return globalThis.deskTest.scanner}');
+ writeFileSync(join(dir,'desk-release.mjs'),'export async function deskPostflight(){await globalThis.deskTest.postflight()}');
+ const {promoteDeskVersion}=await import(pathToFileURL(join(dir,'promote-desk-version.mjs')));
+ for(const scenario of ['success','rollback','concurrent','wrong-content']){
+   const writes=[];
+   const state=globalThis.deskTest={snap:structuredClone(evidence.before),modules:scenario==='wrong-content'?[]:receipt.modules,
+     scanner:{build:predecessor.build,backendIdentity:{matched:true},diagnostics:{stateReadSucceeded:true}},
+     postflight(){if(scenario==='concurrent')state.snap.deploymentId='third-party';if(scenario!=='success')throw Error('synthetic postflight failure')}};
+   globalThis.fetch=async(url,options)=>{
+     assert.equal(options.method,'POST');
+     const versions=JSON.parse(options.body).versions,version=versions[0].version_id;
+     writes.push(version);
+     const id='test-deployment-'+writes.length;
+     state.snap={...state.snap,deploymentId:id,versions:[{id:version,percentage:100}]};
+     return Response.json({success:true,result:{id}});
+   };
+   const invoke=()=>promoteDeskVersion({accountId:'test',worker:'test'}, {sourceGitBlobSha:receipt.sourceBlob},predecessor,{});
+   if(scenario==='success')await invoke();else await assert.rejects(invoke);
+   assert.deepEqual(writes,scenario==='rollback'?[receipt.candidateVersion,receipt.liveVersion]:scenario==='wrong-content'?[]:[receipt.candidateVersion],scenario);
+ }
+}finally{globalThis.fetch=previousFetch;delete globalThis.deskTest;rmSync(dir,{recursive:true,force:true});}
+console.log('PASS guarded promotion, restoration, concurrent ownership and staged byte mismatch');

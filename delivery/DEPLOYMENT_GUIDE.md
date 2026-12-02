@@ -14,3 +14,5 @@ Sites 实盘查询采用已登录用户ID与 OKX_LEDGER_OWNER 严格匹配，OKX
 DEPLOY-BASELINE · 2026-12-02 · r9。生产维护作业 46780483209 / 143117047352 的三次受保护读取确认前后台版本一致，扫描成功时间推进，观察前后物理部署、流量和命名空间一致。仅 r9 自主扫描窗口验收通过。该作业总体 DEGRADED，美国国债收益率源未达标。r10 部署、数据备份及同版本功能验收待完成。
 
 生产状态备份使用 Cloudflare 的命名对象 SQLite 导出 GET。运行 desk-state-backup 工作流后核对原版本、命名空间、作业回执和已上传的加密文件。备份保留七天，部署前取新副本。持有备份时对应版本的 SCANNER_TOKEN 可在私有离线目录用 node ops/desk-state-backup.mjs desk-state.enc decrypt restored.zip 解密；密钥轮换前须按私有凭据保管流程保留解密能力。python3 ops/check-desk-export.py restored.zip 检查 SQLite 和 WAL。此步骤不回写生产，生产数据回退须单独核对是否覆盖备份后产生的成交及推送回执。
+
+r10 发布入口先复核 ops/desk-staged-version.json 的 Worker 源及 Cloudflare 模块摘要、备份与当前 r9 身份，再切换至已上传的物理版本。验收失败且部署身份仍匹配时，工具仅回退代码流量；回退后另查扫描器的受保护状态。生产已被其他作业修改时，工具停止写入。

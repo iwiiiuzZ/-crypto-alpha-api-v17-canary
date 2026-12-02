@@ -5,7 +5,8 @@ import {validateTarget,wranglerCLI} from './deployment.mjs';
 import {assessCurrentRelease} from './current-release.mjs';
 import {cloudflareSnapshot,requestJson} from './diagnostics.mjs';
 import {withDispatchSecretFile} from './dispatch-secret-file.mjs';
-import { DESK_BUILD, isAuthorizedDeskDispatch, deskPreflight, deskPostflight } from './desk-release.mjs';
+import { DESK_BUILD, isAuthorizedDeskDispatch, deskPreflight } from './desk-release.mjs';
+import {promoteDeskVersion} from './promote-desk-version.mjs';
 const root=new URL('../',import.meta.url);
 const config=JSON.parse(fs.readFileSync(new URL('./config.json',import.meta.url),'utf8'));
 const wrangler=JSON.parse(fs.readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8'));
@@ -45,6 +46,8 @@ if(deskDispatch){
  const baseline=JSON.parse(fs.readFileSync(baselineUrl,'utf8'));
  if(baseline.build!==manifest.priorLiveBuild)throw Error('DESK_PRIOR_BUILD_MISMATCH');
  await deskPreflight(config,baseline);
+ await promoteDeskVersion(config,manifest,baseline);
+ process.exit(0);
 }
 if(manifest.build==='crypto-alpha-worker-v27.6.3-macro-r5i'){
  const preflight=spawnSync(process.execPath,[new URL('./r5-preflight.mjs',import.meta.url).pathname],{cwd:root,stdio:'inherit',env:process.env});
@@ -59,4 +62,3 @@ if(manifest.build==='crypto-alpha-worker-v27.6.3-macro-r4'){
 const result=withDispatchSecretFile(manifest.build==='crypto-alpha-worker-v27.6.3-macro-r5i'?process.env.GITHUB_ACTIONS_DISPATCH_TOKEN:null,file=>
  spawnSync(process.execPath,[wranglerCLI(),'deploy','--config','wrangler.jsonc','--keep-vars',...(file?['--secrets-file',file]:[])],{cwd:root,stdio:'inherit',env:{...process.env,CLOUDFLARE_ACCOUNT_ID:config.accountId,CI:'true'}}));
 process.exitCode=result.status===0?0:(result.status||1);
-if(deskDispatch&&result.status===0)await deskPostflight(config,manifest);
