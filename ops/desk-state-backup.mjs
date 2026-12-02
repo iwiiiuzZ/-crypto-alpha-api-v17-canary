@@ -50,9 +50,16 @@ async function run(){
   const settings=await requestJson(fetch,base+'/scripts/'+cfg.worker+'/settings',headers);
   const ns=settings.result?.bindings?.find(b=>b.name===cfg.stateBinding)?.namespace_id;
   if(!ns||hash(ns).slice(0,12)!==baseline.namespaceFingerprint)throw Error('SOURCE_NAMESPACE_CHANGED');
-  const response=await fetch(base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/export?durable_object_name=crypto-alpha-primary',
+  const response=await fetch(base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/export?durable_object_name=crypto-alpha-primary&jurisdiction=none',
     {headers,redirect:'error',signal:AbortSignal.timeout(180000)});
-  if(!response.ok)throw Error('EXPORT_HTTP_'+response.status);
+  if(!response.ok){
+    const error=await response.json().catch(()=>null);
+    for(const row of error?.errors||[]){
+      const detail=String(row.message||'').replace(/[a-f0-9]{16,}/gi,'[id]').slice(0,200);
+      console.error(JSON.stringify({stage:'export',http:response.status,code:row.code,detail}));
+    }
+    throw Error('EXPORT_HTTP_'+response.status);
+  }
   const plain=Buffer.from(await response.arrayBuffer());
   const encrypted=seal(plain,secret);
   const restored=unseal(encrypted,secret);
