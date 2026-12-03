@@ -51,13 +51,20 @@ async function sample(){
     if(frames.map(f=>f.timeframe).sort().join()!=='15m,1h,4h')throw Error('FRAME_COVERAGE_MISSING');
     assets[asset]={models:selected.map(r=>({id:r.id,stage:r.stage??0,reason:r.reason})),frames:frames.map(f=>({tf:f.timeframe,blocked:f.reason??null,barAt:f.barAt??null}))};
   }
-  return {checkedAt:state.checkedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
+  return {checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
 }
 async function publicContext(){
  const news=await requestJson(fetch,config.origin+'/?view=news');
  if(news.build!==manifest.build)throw Error('NEWS_BUILD_MISMATCH');
  const treasury=news.newsContext?.sources?.US_TREASURY_YIELD_DAILY;
- return {status:treasury?.status??null,http:treasury?.httpStatus??null,fetchedAt:treasury?.fetchedAt??null,
+ const status=await requestJson(fetch,config.origin+'/scanner/status',{authorization:'Bearer '+process.env.SCANNER_TOKEN});
+ if(status.build!==manifest.build||status.backendIdentity?.matched!==true||!status.diagnostics?.stateReadSucceeded)throw Error('NEWS_OWNER_MISMATCH');
+ const consumer=status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY;
+ const consumedAt=status.diagnostics.newsConsumption?.consumedAt;
+ const sameVersionBatch=treasury?.status==='ok'&&consumer?.status==='ok'&&consumer.fetchedAt===treasury.fetchedAt&&
+   Date.parse(treasury.fetchedAt)>=Date.parse(second.deployedAt)&&Date.parse(consumedAt)>=Date.parse(treasury.fetchedAt);
+
+ return {sameVersionBatch,consumedAt:consumedAt??null,source:treasury?.sourceProvenance??null,status:treasury?.status??null,http:treasury?.httpStatus??null,fetchedAt:treasury?.fetchedAt??null,
    lastAttempt:treasury?.lastAttemptAt??null,retryAt:treasury?.nextAttemptAt??null,
    failureStage:treasury?.failureStage??null,reason:/^[A-Z0-9_]+$/.test(treasury?.reason)?treasury.reason:null,
    asOf:news.newsContext?.treasuryDaily?.asOf??null};
