@@ -1,16 +1,16 @@
 {
   "stage": "staged-desk-version",
-  "candidateVersion": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
-  "sourceBlob": "81aa9a2f9d359b45701103da2c70aa7e5d1ecd09",
+  "candidateVersion": "47967ffd-44eb-4dff-83ec-3d71855c37ed",
+  "sourceBlob": "f9924b767e6fec0602c8c8de0827524902e64155",
   "modules": [
     {
       "name": "main-v188.js",
       "type": "application/javascript+module",
-      "digest": "c36790cb8f663e32344c20a4ba47c30e8cb62c57e7f53267daf25e69bf0aa347"
+      "digest": "6a243fc627849545878a65cfd735bde207b5867770fd643037f5df0750a6b5d1"
     }
   ],
-  "liveVersion": "c586962d-15b8-4855-b28d-69424db0c464",
-  "liveDeployment": "0af07ad0-ce74-4d27-a029-affe73202286",
+  "liveVersion": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
+  "liveDeployment": "7cd0384a-6e44-407f-8f87-e2f7542a30af",
   "productionTrafficSwitched": false,
-  "jobUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/46996518794/job/143877307287"
+  "jobUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47060925795/job/144095920122"
 }

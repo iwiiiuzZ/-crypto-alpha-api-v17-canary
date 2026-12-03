@@ -37,8 +37,8 @@ export async function deskPreflight(config, baseline, env = process.env) {
   // production window. For this repair require its exact previously observed
   // physical version, every identity gate, and a currently healthy authenticated owner.
   const pinnedRepair=baseline.status==='VERIFIED_PHYSICAL_DEPLOYMENT' && isAuthorizedDeskDispatch(env)
-    && baseline.versionId==='41e9ebc2-2cc7-4f4b-a2b1-3a702efdcb56' && baseline.deploymentId==='c236cc2d-b30b-48c4-98ff-1ad05c1dd587'
-    && baseline.sourceGitBlobSha==='047775bd99d2f7eadd589a24e90ca99177428be5'
+    && baseline.versionId==='15482d7e-84cf-49cb-97ac-0966b640f5b7' && baseline.deploymentId==='7cd0384a-6e44-407f-8f87-e2f7542a30af'
+    && baseline.sourceGitBlobSha==='81aa9a2f9d359b45701103da2c70aa7e5d1ecd09'
     && reviewed.failedGates.length===1 && reviewed.failedGates[0]==='verifiedWindow';
   if ((!reviewed.alreadyDeployed && !pinnedRepair) || scanner.status !== "ok" || scanner.build !== baseline.build
       || scanner.backendIdentity?.matched !== true || scanner.diagnostics?.stateReadSucceeded !== true) {

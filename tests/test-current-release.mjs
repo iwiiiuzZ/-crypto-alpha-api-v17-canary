@@ -65,10 +65,11 @@ const {tmpdir}=await import('node:os');
 const {join}=await import('node:path');
 const {pathToFileURL}=await import('node:url');
 const dir=mkdtempSync(join(tmpdir(),'desk-promotion-'));
-const receipt=JSON.parse(read(new URL('../ops/desk-staged-version.json',import.meta.url)));
+const receipt=JSON.parse(read(new URL('./baselines/r10-staged-version.json',import.meta.url)));
 const previousFetch=globalThis.fetch;
 try{
- for(const file of ['promote-desk-version.mjs','desk-staged-version.json'])
+ writeFileSync(join(dir,'desk-staged-version.json'),JSON.stringify(receipt));
+ for(const file of ['promote-desk-version.mjs'])
    writeFileSync(join(dir,file),read(new URL('../ops/'+file,import.meta.url)));
  writeFileSync(join(dir,'desk-content-audit.mjs'),'export async function versionModules(){return globalThis.deskTest.modules}');
  writeFileSync(join(dir,'diagnostics.mjs'),'export async function cloudflareSnapshot(){return globalThis.deskTest.snap};export async function requestJson(){return globalThis.deskTest.scanner}');
