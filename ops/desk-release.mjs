@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { cloudflareSnapshot, requestJson } from "./diagnostics.mjs";
 import { assessCurrentRelease } from "./current-release.mjs";
 
-export const DESK_BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r13";
+export const DESK_BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r14";
 
 export function isAuthorizedDeskDispatch(env = process.env) {
   if(isAuthorizedOwnerRelease(env))return true;
