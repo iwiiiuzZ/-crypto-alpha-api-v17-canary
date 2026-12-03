@@ -867,8 +867,9 @@ async function readFastMonitorResponse(env){
 }
 function scannerCycleReceipt(result,startedAt,completedAt,requestId=null){
  const audit=result.observations?.opportunityAudit,models=audit?.models||[],complete=models.length===8;
- const dataReady=complete&&models.every(m=>m.state!=='DATA_BLOCKED')&&!result.observations?.discoveryError&&!result.observations?.priceError;
+ const dataReady=complete&&models.every(m=>m.state!=='DATA_BLOCKED')&&!result.observations?.discoveryError&&(!result.observations?.priceError||result.observations?.researchSnapshotReady===true);
  return {status:complete?(dataReady?'completed':'data_blocked'):'failed',source:'SHARED_SCANNER',producerBuild:BUILD,requestId,startedAt,checkedAt:audit?.checkedAt||null,completedAt,
+  executionQuoteError:result.observations?.priceError||null,
   inspectedModels:models.length,modelDataReady:Boolean(dataReady),closedBarAt:audit?.closedBarAt||null,preparedCount:audit?.preparedCount??null,swingPreparedCount:audit?.swingPreparedCount??null,
   nextCondition:result.observations?.reason||result.reason||null,lastError:result.observations?.discoveryError||result.observations?.priceError||result.observations?.status==='error'&&result.observations.reason||null,openNowAllowed:false};
 }
@@ -2897,6 +2898,7 @@ async function runDiscovery(env, cycle = scannerCycle(env)) {
     lastSuccessAt: due && !discoveryError && observationStructureReady(full?.assets?.ZECUSDT) ? new Date(now).toISOString() : old.lastSuccessAt || null,
     nextDiscoveryAt: new Date((Math.floor((due?now:finite(old.lastRunAt,now))/DISCOVERY_INTERVAL_MS)+1)*DISCOVERY_INTERVAL_MS).toISOString(),
     reason: enabled ? reason : "AUTONOMOUS_DISCOVERY_DISABLED_REGISTERED_OBSERVATIONS_CONTINUE",
+    researchSnapshotReady:observationStructureReady(full?.assets?.ZECUSDT)&&genuineExecutionQuote(full?.assets?.ZECUSDT?.ticker,20),
     discoveryError, priceError, added, capacityReached, evaluated: evaluations.length, evaluations, notifications, openNowAllowed: false };
   await scannerStatePut(env, DISCOVERY_STATE_KEY, detail, 7 * 86400);
   const latestRecords = (await scannerStateGet(env, OBSERVATIONS_KEY))?.records || [];

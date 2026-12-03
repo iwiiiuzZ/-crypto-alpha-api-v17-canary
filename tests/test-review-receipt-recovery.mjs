@@ -43,3 +43,11 @@ assert.equal(attempts,2);
 await assert.rejects(()=>fail.getPrices('ZECUSDT'),/PERSISTENT_FAILURE/);
 assert.equal(attempts,4,'rejection evicted without inventing successful data');
 console.log(JSON.stringify({passed:true,scope:'ISOLATED_PENDING_FAILED_RESTART_AND_PRICE_PAIR_RECOVERY',productionVerified:false}));
+
+const researchReceipt = vm.runInContext('scannerCycleReceipt',f.c);
+const snapshot = {researchSnapshotReady:true,priceError:'OKX_ZONE_SAMPLES_NOT_ADVANCING',opportunityAudit:{models:Array.from({length:8},()=>({state:'WAIT'}))}};
+const independentReview = researchReceipt({observations:snapshot},now(),now());
+assert.equal(independentReview.modelDataReady,true);
+assert.equal(independentReview.executionQuoteError,snapshot.priceError);
+assert.equal(independentReview.openNowAllowed,false);
+assert.equal(researchReceipt({observations:{...snapshot,researchSnapshotReady:false}},now(),now()).modelDataReady,false);

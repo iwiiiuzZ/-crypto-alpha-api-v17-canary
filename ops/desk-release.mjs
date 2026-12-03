@@ -95,8 +95,10 @@ export async function deskPostflight(config, manifest, env = process.env) {
         if (observation?.count >= 2) {
           console.log(JSON.stringify({ stage: "desk-postflight", build: manifest.build, deploymentId: cloudflare.deploymentId,
             versionId: cloudflare.versions[0].id, namespaceFingerprint: cloudflare.binding.namespaceFingerprint, twoModelSets: true,
-            liquidityRechecksFresh, assets: Object.fromEntries(symbols.map(symbol => [symbol, { ready: desk.assets[symbol].ready,
+            liquidityRechecksFresh, capturedAt: desk.capturedAt, assets: Object.fromEntries(symbols.map(symbol => [symbol, { ready: desk.assets[symbol].ready,
               quoteReady: desk.assets[symbol].quote?.ready, quoteIndependent: desk.assets[symbol].quote?.independent,
+              last: desk.assets[symbol].quote?.last ?? null, tradeAt: desk.assets[symbol].quote?.tradeAt ?? null,
+              bid: desk.assets[symbol].quote?.bid ?? null, ask: desk.assets[symbol].quote?.ask ?? null, bookAt: desk.assets[symbol].quote?.bookAt ?? null,
               liquidityPassed: desk.assets[symbol].liquidity.passed, liquidityCheckedAt: desk.assets[symbol].liquidity.checkedAt }])),
             phoneReceiptVerified: false }));
           return;
