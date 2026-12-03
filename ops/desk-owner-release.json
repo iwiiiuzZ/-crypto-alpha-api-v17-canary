@@ -1,8 +1,8 @@
 {
   "operation": "deploy",
   "releaseId": "desk-intraday-2026-12-03",
-  "commitSubject": "Release byte-verified r11 news retry repair",
-  "sourceGitBlobSha": "f9924b767e6fec0602c8c8de0827524902e64155",
-  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r11",
-  "priorLiveBuild": "crypto-alpha-worker-v27.6.3-desk-dual-r10"
+  "commitSubject": "Release verified r12 official Treasury fallback",
+  "sourceGitBlobSha": "02fca181e5700d57c1a13326ede0b30ea1a9ef35",
+  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r12",
+  "priorLiveBuild": "crypto-alpha-worker-v27.6.3-desk-dual-r11"
 }
