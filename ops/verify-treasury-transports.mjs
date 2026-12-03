@@ -22,7 +22,7 @@ for(const [id,url] of Object.entries(urls)){
    if(id==='currentJson'){
     const value=await response.json();
     row.complete=value.complete===true&&value.legacy_type==='daily_treasury_yield_curve';
-    row.effective=value.effective_date;row.fields=Object.keys(value.current??{}).slice(0,28);
+    row.effective=value.effective_date;row.currentDate=value.current?.Date;row.twoYear=value.current?.['2 Yr'];row.tenYear=value.current?.['10 Yr'];row.lastPublished=value.effective_date;
    }else{
     const result=parse(await response.text());
     row.asOf=result.asOf;row.yield2yPct=result.yield2yPct;row.yield10yPct=result.yield10yPct;
