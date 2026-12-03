@@ -1,7 +1,7 @@
 {
   "operation": "deploy",
   "releaseId": "desk-intraday-2026-12-03",
-  "commitSubject": "Release tested r13 independent OKX quote confirmations",
+  "commitSubject": "Deploy r13 from the physically verified r12 predecessor",
   "sourceGitBlobSha": "d686197ab527236dc90ed82616312afbcd399dee",
   "build": "crypto-alpha-worker-v27.6.3-desk-dual-r13",
   "priorLiveBuild": "crypto-alpha-worker-v27.6.3-desk-dual-r12"
