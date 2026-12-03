@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 
-def inspect(archive):
+def inspect(archive, scanner=False):
     with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(archive) as bundle:
         names = bundle.namelist()
         if (len(set(names)) != len(names) or "main.sqlite" not in names
@@ -24,8 +24,16 @@ def inspect(archive):
                 raise ValueError("SQLite integrity check failed")
             if not db.execute('SELECT 1 FROM _cf_KV LIMIT 1').fetchone():
                 raise ValueError("Empty owner state")
+            if scanner:
+                row = db.execute("SELECT value FROM _cf_KV WHERE CAST(key AS TEXT)=?", ("desk:v2:market-scanner",)).fetchone()
+                if row is None:
+                    raise ValueError("Persisted market scan missing")
+                return bytes(row[0])
         return {"integrity": "ok", "ownerKvNonempty": True, "walIncluded": "main.sqlite-wal" in names}
 
 
 if __name__ == "__main__":
-    print(json.dumps(inspect(sys.argv[1])))
+    if sys.argv[2:] == ["--scanner"]:
+        sys.stdout.buffer.write(inspect(sys.argv[1], scanner=True))
+    else:
+        print(json.dumps(inspect(sys.argv[1])))

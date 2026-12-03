@@ -1,4 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {deserialize} from 'node:v8';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -11,7 +15,7 @@ const base='https://api.cloudflare.com/client/v4/accounts/'+config.accountId+'/w
 const settings=await requestJson(fetch,base+'/scripts/'+config.worker+'/settings',headers);
 const ns=settings.result?.bindings?.find(b=>b.name===config.stateBinding)?.namespace_id;
 if(!ns||createHash('sha256').update(ns).digest('hex').slice(0,12)!=='aedfbcd14cd1')throw Error('WRONG_OWNER_NAMESPACE');
-const queryUrl=base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/query/v2';
+const queryUrl=base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/export?durable_object_name=crypto-alpha-primary&jurisdiction=none';
 const ids=['DT01','DT02','DT03','DT04','DT05'];
 async function sample(){
   const live=await cloudflareSnapshot(fetch,config,token);
@@ -19,14 +23,16 @@ async function sample(){
   const status=await requestJson(fetch,config.origin+'/scanner/status',{authorization:'Bearer '+process.env.SCANNER_TOKEN});
   if(status.build!==manifest.build||status.backendIdentity?.stateOwnerBuild!==manifest.build||
      status.backendIdentity?.matched!==true||status.diagnostics?.stateReadSucceeded!==true)throw Error('OWNER_BUILD_MISMATCH');
-  const response=await fetch(queryUrl,{method:'POST',headers:{...headers,'content-type':'application/json'},redirect:'error',
-    signal:AbortSignal.timeout(25000),body:JSON.stringify({durable_object_name:'crypto-alpha-primary',jurisdiction:'none',
-      queries:[{sql:"SELECT hex(value) FROM _cf_KV WHERE key = 'desk:v2:market-scanner'"}]})});
-  if(!response.ok)throw Error('OBSERVATION_HTTP_'+response.status);
-  const data=await response.json(),result=data.result?.results?.[0],bytes=result?.rows?.[0]?.[0];
-  if(!data.success||data.result.error||result.meta.rows_written!==0||result.rows.length!==1||
-     typeof bytes!=='string'||!bytes.length||bytes.length%2||!/^[0-9a-f]+$/i.test(bytes))throw Error('OBSERVATION_ROW_UNAVAILABLE');
-  const state=deserialize(Buffer.from(bytes,'hex'));
+  const response=await fetch(queryUrl,{headers,redirect:'error',signal:AbortSignal.timeout(90000)});
+  if(!response.ok)throw Error('EXPORT_HTTP_'+response.status);
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'desk-sample-'));
+  let state;
+  try{
+    const copy=path.join(dir,'state.zip');
+    fs.writeFileSync(copy,Buffer.from(await response.arrayBuffer()),{mode:0o600});
+    const bytes=execFileSync('python3',[fileURLToPath(new URL('./check-desk-export.py',import.meta.url)),copy,'--scanner'],{maxBuffer:8*1024*1024});
+    state=deserialize(bytes);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
   const checked=Date.parse(state.checkedAt),age=Date.now()-checked;
   if(!(checked>=Date.parse(live.deployedAt)&&age>=0&&age<=180000))throw Error('OBSERVATION_NOT_FRESH');
   const rows=state.personalIntraday;
