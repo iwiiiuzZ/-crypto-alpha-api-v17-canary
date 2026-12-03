@@ -43,3 +43,12 @@ const comparisons=compareNewsBatches(sample,{newsSources:[
 assert.equal(comparisons[0].verified,true);
 assert.equal(comparisons[1].verified,false);
 console.log('PASS compact status retains truthful per-source receipts while omitting large discovery body');
+
+const {assessNewsReceiptCoverage}=await import('../ops/diagnostics.mjs');
+for(const [source,limit] of [['JIN10',300000],['BLS_CPI',1200000],['NYFED_CALENDAR',7200000],['US_TREASURY_YIELD_DAILY',21720000]]){
+ for(const [age,want] of [[limit,true],[limit+1,false]]){
+  const now=Date.parse(fetchedAt)+age;
+  const report=assessNewsReceiptCoverage({readAt:new Date(now).toISOString(),scanner:{newsConsumedAt:new Date(now).toISOString()},consumedNewsSources:[{source,status:'ok',fetchedAt}]});
+  assert.equal(report.rows.find(r=>r.source===source).current,want,source+' '+age);
+ }
+}
