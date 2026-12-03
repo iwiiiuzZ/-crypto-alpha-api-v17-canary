@@ -1,0 +1,256 @@
+{
+  "job": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47175609556/job/144500488044",
+  "samples": [
+    {
+      "scope": "observed model scans only",
+      "build": "crypto-alpha-worker-v27.6.3-desk-dual-r12",
+      "first": {
+        "activeEvents": 0,
+        "counters": {
+          "BTC": {
+            "observations": 0,
+            "conditionsMet": 0,
+            "invalidated": 0
+          },
+          "ZEC": {
+            "observations": 0,
+            "conditionsMet": 0,
+            "invalidated": 0
+          }
+        },
+        "newOpportunityWindow": false,
+        "checkedAt": "2026-12-03T18:34:28.482Z",
+        "deployedAt": "2026-12-03T13:17:44.866Z",
+        "deploymentId": "bcd5a77b-c06a-4abe-a7f4-78827087a622",
+        "versionId": "825cdbbb-0f69-49a3-8d5e-3047569cb7b1",
+        "enabled": true,
+        "assets": {
+          "BTC": {
+            "models": [
+              {
+                "id": "DT01",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT02",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT03",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT04",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT05",
+                "stage": 0,
+                "reason": "开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止"
+              }
+            ],
+            "frames": [
+              {
+                "tf": "15m",
+                "blocked": null,
+                "barAt": "2026-12-03T18:15:00.000Z"
+              },
+              {
+                "tf": "1h",
+                "blocked": null,
+                "barAt": "2026-12-03T17:00:00.000Z"
+              },
+              {
+                "tf": "4h",
+                "blocked": null,
+                "barAt": "2026-12-03T12:00:00.000Z"
+              }
+            ]
+          },
+          "ZEC": {
+            "models": [
+              {
+                "id": "DT01",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT02",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT03",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT04",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT05",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              }
+            ],
+            "frames": [
+              {
+                "tf": "15m",
+                "blocked": null,
+                "barAt": "2026-12-03T18:15:00.000Z"
+              },
+              {
+                "tf": "1h",
+                "blocked": null,
+                "barAt": "2026-12-03T17:00:00.000Z"
+              },
+              {
+                "tf": "4h",
+                "blocked": null,
+                "barAt": "2026-12-03T12:00:00.000Z"
+              }
+            ]
+          }
+        }
+      },
+      "second": {
+        "activeEvents": 0,
+        "counters": {
+          "BTC": {
+            "observations": 0,
+            "conditionsMet": 0,
+            "invalidated": 0
+          },
+          "ZEC": {
+            "observations": 0,
+            "conditionsMet": 0,
+            "invalidated": 0
+          }
+        },
+        "newOpportunityWindow": false,
+        "checkedAt": "2026-12-03T18:35:27.350Z",
+        "deployedAt": "2026-12-03T13:17:44.866Z",
+        "deploymentId": "bcd5a77b-c06a-4abe-a7f4-78827087a622",
+        "versionId": "825cdbbb-0f69-49a3-8d5e-3047569cb7b1",
+        "enabled": true,
+        "assets": {
+          "BTC": {
+            "models": [
+              {
+                "id": "DT01",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT02",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT03",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT04",
+                "stage": 0,
+                "reason": "等待价格形态"
+              },
+              {
+                "id": "DT05",
+                "stage": 0,
+                "reason": "开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止"
+              }
+            ],
+            "frames": [
+              {
+                "tf": "15m",
+                "blocked": null,
+                "barAt": "2026-12-03T18:15:00.000Z"
+              },
+              {
+                "tf": "1h",
+                "blocked": null,
+                "barAt": "2026-12-03T17:00:00.000Z"
+              },
+              {
+                "tf": "4h",
+                "blocked": null,
+                "barAt": "2026-12-03T12:00:00.000Z"
+              }
+            ]
+          },
+          "ZEC": {
+            "models": [
+              {
+                "id": "DT01",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT02",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT03",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT04",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              },
+              {
+                "id": "DT05",
+                "stage": 0,
+                "reason": "等待完整收盘数据及同向4H/1H结构"
+              }
+            ],
+            "frames": [
+              {
+                "tf": "15m",
+                "blocked": null,
+                "barAt": "2026-12-03T18:15:00.000Z"
+              },
+              {
+                "tf": "1h",
+                "blocked": null,
+                "barAt": "2026-12-03T17:00:00.000Z"
+              },
+              {
+                "tf": "4h",
+                "blocked": null,
+                "barAt": "2026-12-03T12:00:00.000Z"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "scope": "official daily Treasury production read",
+      "build": "crypto-alpha-worker-v27.6.3-desk-dual-r12",
+      "treasury": {
+        "sameVersionBatch": false,
+        "consumedAt": "2026-12-03T18:36:25.650Z",
+        "source": "DIRECT_FETCH",
+        "status": "unavailable",
+        "http": 404,
+        "fetchedAt": "2026-12-01T12:49:24.158Z",
+        "lastAttempt": "2026-12-03T18:29:25.266Z",
+        "retryAt": "2026-12-03T18:44:25.341Z",
+        "failureStage": "RESPONSE_HEADERS",
+        "reason": "SOURCE_HTTP_ERROR",
+        "asOf": null
+      }
+    }
+  ]
+}
