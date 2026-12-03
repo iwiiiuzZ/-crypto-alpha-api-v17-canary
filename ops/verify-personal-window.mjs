@@ -51,7 +51,18 @@ async function sample(){
     if(frames.map(f=>f.timeframe).sort().join()!=='15m,1h,4h')throw Error('FRAME_COVERAGE_MISSING');
     assets[asset]={models:selected.map(r=>({id:r.id,stage:r.stage??0,reason:r.reason})),frames:frames.map(f=>({tf:f.timeframe,blocked:f.reason??null,barAt:f.barAt??null}))};
   }
-  return {checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
+  const active=Object.values(state.personalActive??{});
+  const counts=state.signalCountState;
+  if(!counts||typeof counts.byAsset!=='object'||typeof counts.byStrategy!=='object')throw Error('MISSING_SIGNAL_LEDGER');
+  const counters={};
+  for(const asset of ['BTC','ZEC']){
+    const totals=counts.byAsset[asset]??{observations:0,conditionsMet:0,invalidated:0};
+    if(!['observations','conditionsMet','invalidated'].every(k=>Number.isSafeInteger(totals[k])&&totals[k]>=0)
+      ||totals.conditionsMet>totals.observations||totals.invalidated>totals.observations)throw Error('INVALID_SIGNAL_COUNTERS');
+    counters[asset]={observations:totals.observations,conditionsMet:totals.conditionsMet,invalidated:totals.invalidated};
+  }
+  const minute=(Math.floor(checked/60000)+480)%1440;
+  return {activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
 }
 async function publicContext(){
  const news=await requestJson(fetch,config.origin+'/?view=news');
