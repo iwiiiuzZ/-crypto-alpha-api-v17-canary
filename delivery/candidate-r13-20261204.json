@@ -1,0 +1,23 @@
+{
+  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r13",
+  "sourceBlob": "d686197ab527236dc90ed82616312afbcd399dee",
+  "ciJob": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47177038613/job/144505628678",
+  "ciSuitesPassed": 72,
+  "stage": {
+    "stage": "staged-desk-version",
+    "candidateVersion": "affc91f7-701e-423b-a5b7-d2ace14080fc",
+    "sourceBlob": "d686197ab527236dc90ed82616312afbcd399dee",
+    "modules": [
+      {
+        "name": "main-v188.js",
+        "type": "application/javascript+module",
+        "digest": "ed0f716d9f7495a0410e3e5d9dd60004ab64e76ee93b1f36e8f09985c75bdedd"
+      }
+    ],
+    "liveVersion": "825cdbbb-0f69-49a3-8d5e-3047569cb7b1",
+    "liveDeployment": "bcd5a77b-c06a-4abe-a7f4-78827087a622",
+    "productionTrafficSwitched": false,
+    "jobUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47177038553/job/144505629860"
+  },
+  "scope": "候选已通过隔离回归及上传校验。生产验收另行记录。"
+}
