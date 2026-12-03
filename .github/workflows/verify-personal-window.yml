@@ -1,7 +1,7 @@
 name: Verify autonomous BTC and ZEC model samples
 on:
   push:
-    branches: [ops/verify-personal-window]
+    branches: [ops/verify-personal-window, ops/verify-r11-window]
 permissions:
   contents: read
 jobs:

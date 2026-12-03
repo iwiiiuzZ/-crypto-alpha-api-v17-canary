@@ -38,14 +38,32 @@ async function sample(){
   if(state.enabled!==true)throw Error('SCANNER_DISABLED');
   const rows=state.personalIntraday;
   if(!Array.isArray(rows)||rows.length!==10||!rows.every(r=>r.executionPermission===false))throw Error('MODEL_COVERAGE_MISSING');
+  if(!Array.isArray(state.frames)||state.frames.length!==6||!Array.isArray(state.events))
+    throw Error('FRAME_OR_EVENT_COLLECTION_MISSING');
+  const supported=asset=>asset==='BTC'||asset==='ZEC';
+  if(state.frames.some(row=>!supported(row.asset))||state.events.some(row=>!supported(row.asset))||
+     Object.keys(state.cursors??{}).some(key=>key.startsWith('ETH:')))throw Error('UNSUPPORTED_SCANNER_ASSET');
   const assets={};
   for(const asset of ['BTC','ZEC']){
     const selected=rows.filter(r=>r.asset===asset);
     if(selected.map(r=>r.id).sort().join()!==ids.join())throw Error('MODEL_SET_MISMATCH');
-    assets[asset]={models:selected.map(r=>({id:r.id,stage:r.stage??0,reason:r.reason})),frames:state.frames.filter(f=>f.asset===asset).map(f=>({tf:f.timeframe,blocked:f.reason??null,barAt:f.barAt??null}))};
+    const frames=state.frames.filter(f=>f.asset===asset);
+    if(frames.map(f=>f.timeframe).sort().join()!=='15m,1h,4h')throw Error('FRAME_COVERAGE_MISSING');
+    assets[asset]={models:selected.map(r=>({id:r.id,stage:r.stage??0,reason:r.reason})),frames:frames.map(f=>({tf:f.timeframe,blocked:f.reason??null,barAt:f.barAt??null}))};
   }
   return {checkedAt:state.checkedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
+}
+async function publicContext(){
+ const news=await requestJson(fetch,config.origin+'/?view=news');
+ if(news.build!==manifest.build)throw Error('NEWS_BUILD_MISMATCH');
+ const treasury=news.newsContext?.sources?.US_TREASURY_YIELD_DAILY;
+ return {status:treasury?.status??null,http:treasury?.httpStatus??null,fetchedAt:treasury?.fetchedAt??null,
+   lastAttempt:treasury?.lastAttemptAt??null,retryAt:treasury?.nextAttemptAt??null,
+   failureStage:treasury?.failureStage??null,reason:/^[A-Z0-9_]+$/.test(treasury?.reason)?treasury.reason:null,
+   asOf:news.newsContext?.treasuryDaily?.asOf??null};
 }
 const first=await sample();await delay(65000);const second=await sample();
 if(first.deploymentId!==second.deploymentId||Date.parse(second.checkedAt)<=Date.parse(first.checkedAt))throw Error('AUTONOMOUS_PROGRESS_NOT_PROVEN');
 console.log(JSON.stringify({scope:'observed model scans only',build:manifest.build,first,second}));
+
+console.log(JSON.stringify({scope:'official daily Treasury production read',build:manifest.build,treasury:await publicContext()}));
