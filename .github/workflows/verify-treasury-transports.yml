@@ -1,0 +1,13 @@
+name: Verify official Treasury data transports
+on:
+  push:
+    branches: [ops/treasury-official-transport]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: node ops/verify-treasury-transports.mjs
