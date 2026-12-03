@@ -12,7 +12,7 @@ assert.equal(assessCurrentRelease({}).alreadyDeployed,false);
 console.log(JSON.stringify({passed:true,cases:changes.length+2,scope:'EXACT_SOURCE_IDEMPOTENCY_FAIL_CLOSED_NO_CLOUDFLARE_MUTATION'}));
 
 const {readFileSync} = await import('node:fs');
-const predecessor = JSON.parse(readFileSync(new URL('../ops/desk-production-baseline.json', import.meta.url)));
+const predecessor = JSON.parse(readFileSync(new URL('../ops/desk-r9-baseline.json', import.meta.url)));
 const evidence = predecessor.autonomousWindowEvidence;
 assert.equal(evidence.operationalPassed, true);
 for (const name of ['observationWindow','versionIdentity','independentHealth','autonomousSamples','minuteScanner','newEightModelReview','newsConsumer']) {

@@ -1,5 +1,9 @@
 # 2026-11-29 验证记录
 
+## 2026-12-03 北京时间 13:21
+
+北京时间 13:20 和 13:21，BTC 与 ZEC 各有 DT01–05 五行结果，三个主周期均未报告阻断。BTC DT02 两次均为阶段 0，仍待资金、盘口和成本复核。冬令时 DT05 超过新机会截止。网站主页返回 200，服务身份访问受保护操作接口返回 401。此轮只覆盖市场扫描和网站入口。 [同版本实测记录](production-r10-v32-20261203.json)
+
 生产 r9 的一次 Bark 测试已执行，GitHub Actions 46214717802，providerAccepted=true，auditMatched=true，acceptedAt=2026-11-29T02:12:45.169Z，deviceReceiptVerified=false。没有交易订单。此回执仅覆盖 r9 通道。
 候选版运行 node --check main-v188.js、test-desk-runtime、test-personal-intraday、test-desk-market-scanner 及 test-desk-autonomy。使用内存存储和模拟发送的测试只覆盖逻辑。
 历史回放为币安 USD-M 2026年8—10月两币 15m/1h/4h 已收盘 K 线；各8832根15m、552个入场时段检查点。见 price-replay.json。没有历史欧易盘口和账户成交，未估算胜率或期望。网站 V27 构建通过。

@@ -35,6 +35,7 @@ async function sample(){
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
   const checked=Date.parse(state.checkedAt),age=Date.now()-checked;
   if(!(checked>=Date.parse(live.deployedAt)&&age>=0&&age<=180000))throw Error('OBSERVATION_NOT_FRESH');
+  if(state.enabled!==true)throw Error('SCANNER_DISABLED');
   const rows=state.personalIntraday;
   if(!Array.isArray(rows)||rows.length!==10||!rows.every(r=>r.executionPermission===false))throw Error('MODEL_COVERAGE_MISSING');
   const assets={};

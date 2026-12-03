@@ -1,0 +1,217 @@
+{
+  "workerJob": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/46997657599/job/143882271342",
+  "scannerJob": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47041915932/job/144032098335",
+  "site": {
+    "source": "683d5edb3105c1ae6d05806c33e057700e72544c",
+    "version": "V32",
+    "deploymentId": "appgdep_6b10fbf73fb081918654856a2f5fa9c5",
+    "deploymentStatus": "succeeded",
+    "homepageHTTP": 200,
+    "viewportPresent": true,
+    "operationsServiceIdentityHTTP": 401
+  },
+  "scan": {
+    "scope": "observed model scans only",
+    "build": "crypto-alpha-worker-v27.6.3-desk-dual-r10",
+    "first": {
+      "checkedAt": "2026-12-03T05:20:27.164Z",
+      "deploymentId": "7cd0384a-6e44-407f-8f87-e2f7542a30af",
+      "versionId": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
+      "enabled": true,
+      "assets": {
+        "BTC": {
+          "models": [
+            {
+              "id": "DT01",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT02",
+              "stage": 0,
+              "reason": "价格形态成立，待资金、盘口、成本及人工复核"
+            },
+            {
+              "id": "DT03",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT04",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT05",
+              "stage": 0,
+              "reason": "开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止"
+            }
+          ],
+          "frames": [
+            {
+              "tf": "15m",
+              "blocked": null,
+              "barAt": "2026-12-03T05:00:00.000Z"
+            },
+            {
+              "tf": "1h",
+              "blocked": null,
+              "barAt": "2026-12-03T04:00:00.000Z"
+            },
+            {
+              "tf": "4h",
+              "blocked": null,
+              "barAt": "2026-12-03T00:00:00.000Z"
+            }
+          ]
+        },
+        "ZEC": {
+          "models": [
+            {
+              "id": "DT01",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT02",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT03",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT04",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT05",
+              "stage": 0,
+              "reason": "开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止"
+            }
+          ],
+          "frames": [
+            {
+              "tf": "15m",
+              "blocked": null,
+              "barAt": "2026-12-03T05:00:00.000Z"
+            },
+            {
+              "tf": "1h",
+              "blocked": null,
+              "barAt": "2026-12-03T04:00:00.000Z"
+            },
+            {
+              "tf": "4h",
+              "blocked": null,
+              "barAt": "2026-12-03T00:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    "second": {
+      "checkedAt": "2026-12-03T05:21:26.351Z",
+      "deploymentId": "7cd0384a-6e44-407f-8f87-e2f7542a30af",
+      "versionId": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
+      "enabled": true,
+      "assets": {
+        "BTC": {
+          "models": [
+            {
+              "id": "DT01",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT02",
+              "stage": 0,
+              "reason": "价格形态成立，待资金、盘口、成本及人工复核"
+            },
+            {
+              "id": "DT03",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT04",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT05",
+              "stage": 0,
+              "reason": "开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止"
+            }
+          ],
+          "frames": [
+            {
+              "tf": "15m",
+              "blocked": null,
+              "barAt": "2026-12-03T05:00:00.000Z"
+            },
+            {
+              "tf": "1h",
+              "blocked": null,
+              "barAt": "2026-12-03T04:00:00.000Z"
+            },
+            {
+              "tf": "4h",
+              "blocked": null,
+              "barAt": "2026-12-03T00:00:00.000Z"
+            }
+          ]
+        },
+        "ZEC": {
+          "models": [
+            {
+              "id": "DT01",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT02",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT03",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT04",
+              "stage": 0,
+              "reason": "等待价格形态"
+            },
+            {
+              "id": "DT05",
+              "stage": 0,
+              "reason": "开盘区间、突破与回测收盘最早在北京时间23:15完成，已超过23:00新机会截止"
+            }
+          ],
+          "frames": [
+            {
+              "tf": "15m",
+              "blocked": null,
+              "barAt": "2026-12-03T05:00:00.000Z"
+            },
+            {
+              "tf": "1h",
+              "blocked": null,
+              "barAt": "2026-12-03T04:00:00.000Z"
+            },
+            {
+              "tf": "4h",
+              "blocked": null,
+              "barAt": "2026-12-03T00:00:00.000Z"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

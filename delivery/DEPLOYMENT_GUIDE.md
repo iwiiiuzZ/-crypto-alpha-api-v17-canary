@@ -1,5 +1,9 @@
 # 发布与回滚
 
+## 2026-12-03 北京时间 13:21
+
+当前线上身份见 ops/desk-production-baseline.json，r9 历史身份见 ops/desk-r9-baseline.json，发布前备份见 delivery/production-backup-r9-20261203.json。先核对部署和状态命名空间，再运行运维核验。 [同版本实测记录](production-r10-v32-20261203.json)
+
 生产保留 main 的 9efa22f（Worker r9）和 Sites V27（站点提交 7415581）。工作流 Reviewed desk repair release 在指定源及生产身份核验后发布。操作前读取当前物理部署与持久存储绑定，备份计划、配置及待推送状态，确认回滚兼容迁移。保留原 Sites 版本和 Worker 版本标识。
 
 在 backend 根目录运行 npm ci、npm test；网站运行项目自带的类型检查与构建。正式发布需要签名接口、计划可读、两币完整行情、分钟心跳、去重及单次通知测试均通过。分别核对 Worker 与 Sites 的发布结果。回滚网站到已记录版本、Worker 到已核验上一物理版本，重新读取持久化状态并检查单一推送者。不可清空数据库替代回滚。

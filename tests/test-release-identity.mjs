@@ -36,11 +36,26 @@ for(const file of ['bls-dispatch-egress.yml','maintenance.yml','r5-controlled-re
  const yaml=fs.readFileSync(new URL(file,workflows),'utf8');
  assert.match(yaml,/^\s+GITHUB_ACTIONS_DISPATCH_TOKEN:\s*\$\{\{\s*secrets\.BLS_DISPATCH_TOKEN\s*\}\}\s*$/m,file+' must map the valid repository secret to the existing runtime binding');
 }
-assert.ok(['CANDIDATE_NOT_DEPLOYED','DEPLOYED_AWAITING_FINAL_ACCEPTANCE'].includes(manifest.status));
+assert.ok(['CANDIDATE_NOT_DEPLOYED','DEPLOYED_AWAITING_OPERATIONAL_VERIFICATION','DEPLOYED_AWAITING_FINAL_ACCEPTANCE'].includes(manifest.status));
 if(manifest.status==='CANDIDATE_NOT_DEPLOYED' && build.includes('-desk-dual-')){
  const baseline=JSON.parse(fs.readFileSync(new URL('../ops/desk-production-baseline.json',import.meta.url),'utf8'));
  assert.equal(DESK_BUILD,build,'Desk candidate must go through authenticated desk preflight');
  assert.equal(baseline.build,manifest.priorLiveBuild,'Candidate predecessor must match the physical rollback baseline');
+}
+if (manifest.status === 'DEPLOYED_AWAITING_OPERATIONAL_VERIFICATION') {
+ const read = name => JSON.parse(fs.readFileSync(new URL('../ops/' + name, import.meta.url), 'utf8'));
+ const live = read('desk-production-baseline.json');
+ const prior = read('desk-r9-baseline.json');
+ const staged = read('desk-staged-version.json');
+ assert.equal(live.build, build);
+ assert.equal(live.sourceGitBlobSha, gitBlob);
+ assert.equal(staged.sourceBlob, gitBlob);
+ assert.equal(live.versionId, staged.candidateVersion);
+ assert.equal(prior.versionId, staged.liveVersion);
+ assert.equal(prior.deploymentId, staged.liveDeployment);
+ assert.equal(prior.build, manifest.priorLiveBuild);
+ assert.equal(live.namespaceFingerprint, prior.namespaceFingerprint);
+ assert.equal(live.finalDeliveryAccepted, false);
 }
 if(manifest.status==='DEPLOYED_AWAITING_FINAL_ACCEPTANCE'){
  const baseline=JSON.parse(fs.readFileSync(new URL(build.includes('-desk-dual-')?'../ops/desk-production-baseline.json':'../ops/production-baseline.json',import.meta.url),'utf8'));

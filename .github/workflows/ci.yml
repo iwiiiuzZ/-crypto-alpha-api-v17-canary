@@ -23,7 +23,7 @@ jobs:
           mkdir -p release
           cp main-v188.js wrangler.jsonc package.json package-lock.json GPT_OPENING_V27_6_3_CANDIDATE.txt release/
           cp ./*.md release/
-          cp -R ops tests docs evidence test-results .github release/
+          cp -R modules delivery ops tests docs evidence test-results .github release/
           rm -rf release/ops/__pycache__
           (cd release && zip -qr ../CryptoAlpha_Backend_Engineering_Acceptance_20261031.zip .)
       - name: Retain tested backend for final acceptance; private GPT assets are separate
