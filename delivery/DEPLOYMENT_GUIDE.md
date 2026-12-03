@@ -1,5 +1,7 @@
 # 发布与回滚
 
+2026-12-03 现网身份见 ops/desk-production-baseline.json，回滚前版身份见 ops/desk-r11-baseline.json。发布前加密备份编号 15724161209，含 WAL。 [同版本生产证据](production-r12-20261203.json)
+
 2026-12-03 当前物理部署见 ops/desk-production-baseline.json；前版见 ops/desk-r10-baseline.json。发布前已解密验证含 WAL 的 r10 数据备份。 [实测记录](production-r11-20261203.json)
 
 ## 2026-12-03 北京时间 13:21
