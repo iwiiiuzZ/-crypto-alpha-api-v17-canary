@@ -11,6 +11,29 @@ function feed(f){return `<rss><channel><item><title>ZEC news</title><link>https:
 function reply(f,u){return new Response(u.endsWith('.ics')?'BEGIN:VCALENDAR\nEND:VCALENDAR':feed(f));}
 await test('network exception is classified without publishing secret or fabricated HTTP status',async()=>{const {f,t,owner}=setup();f.c.fetch=async()=>{throw new TypeError('fetch failed https://secret.example/?token=sk-private-value');};const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.reason,'SOURCE_NETWORK_OR_RUNTIME_ERROR');assert.equal(r.sources.COINDESK.httpStatus,null);assert.equal(r.sources.COINDESK.failureStage,'CONNECT');assert.ok(!JSON.stringify(r).includes('sk-private'));});
 await test('429 releases response and respects explicit retry-after',async()=>{const {f,t,owner}=setup();f.c.fetch=async u=>u.includes('coindesk')?new Response('limited',{status:429,headers:{'retry-after':'1200'}}):reply(f,u);const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.httpStatus,429);assert.ok(Date.parse(r.sources.COINDESK.nextAttemptAt)>=f.now()+1200000);assert.equal(r.sources.BLS_CPI.status,'ok');});
+await test('Treasury retries at failure backoff expiry and caches a recovered daily feed',async()=>{
+ const {f,t,owner}=setup();
+ let attempts=0;
+ f.c.fetch=async url=>{
+   if(!url.includes('treasury.gov')) return reply(f,url);
+   attempts++;
+   return attempts===1?new Response('busy',{status:503}):new Response('Date,2 Yr,10 Yr\n10/01/2026,4.10,4.20');
+ };
+ const first=await t.coordinatedNewsContext(owner);
+ const due=Date.parse(first.sources.US_TREASURY_YIELD_DAILY.nextAttemptAt);
+ assert.equal(first.sources.US_TREASURY_YIELD_DAILY.status,'unavailable');
+ assert.ok(due>f.now());
+ f.advance(due-f.now()-1);
+ await t.coordinatedNewsContext(owner);
+ assert.equal(attempts,1);
+ f.advance(1);
+ const recovered=await t.coordinatedNewsContext(owner);
+ assert.equal(attempts,2);
+ assert.equal(recovered.sources.US_TREASURY_YIELD_DAILY.status,'ok');
+ f.advance(120000);
+ await t.coordinatedNewsContext(owner);
+ assert.equal(attempts,2);
+});
 await test('upstream response success is retained when XML parsing fails',async()=>{const {f,t,owner}=setup();f.c.fetch=async u=>u.includes('coindesk')?new Response('<html>unavailable</html>'):reply(f,u);const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.httpStatus,200);assert.equal(r.sources.COINDESK.reason,'NOT_A_NEWS_FEED');assert.equal(r.sources.COINDESK.failureStage,'PARSE');});
 await test('cold refresh limits simultaneous source requests to three',async()=>{const {f,t,owner}=setup();let active=0,max=0;f.c.fetch=async u=>{max=Math.max(max,++active);await new Promise(r=>setTimeout(r,3));active--;return reply(f,u);};const r=await t.coordinatedNewsContext(owner);assert.equal(max,3);assert.equal(r.sources.COINDESK.status,'ok');assert.equal(r.sources.BLS_CALENDAR.status,'ok');});
 await test('hotfix bypasses old generic-error backoff once then obeys new TTL',async()=>{const {f,t,owner,db}=setup();db.set('news:context:v27',{records:{COINDESK:{status:'unavailable',reason:'SOURCE_FETCH_FAILED',nextAttemptAt:f.now()+3600000,lastAttemptAt:new Date(f.now()).toISOString()}}});let reads=0;f.c.fetch=async u=>{if(u.includes('coindesk'))reads++;return reply(f,u);};const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.status,'ok');assert.equal(r.sources.COINDESK.transportRevision,'27.0.2');await t.coordinatedNewsContext(owner);assert.equal(reads,1);});

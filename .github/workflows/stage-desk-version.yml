@@ -1,7 +1,7 @@
 name: Verify uploaded desk candidate without shifting traffic
 on:
   push:
-    branches: [ops/stage-desk-version]
+    branches: [ops/stage-desk-version, ops/stage-r11-news-retry]
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   stage:
-    if: github.repository == 'iwiiiuzZ/-crypto-alpha-api-v17-canary' && github.ref == 'refs/heads/ops/stage-desk-version'
+    if: github.repository == 'iwiiiuzZ/-crypto-alpha-api-v17-canary' && (github.ref == 'refs/heads/ops/stage-desk-version' || github.ref == 'refs/heads/ops/stage-r11-news-retry')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
