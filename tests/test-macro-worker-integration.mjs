@@ -14,6 +14,7 @@ const scratch=fs.mkdtempSync(join(tmpdir(),'alpha-desk-macro-'));
 let r5i;
 try {
  fs.writeFileSync(join(scratch,'main-v188.js'),raw);
+ execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r12.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r11.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r10.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r9.patch',import.meta.url))],{cwd:scratch});
@@ -64,7 +65,7 @@ const unconsumed=structuredClone(status);unconsumed.diagnostics.macroReferenceRe
 const stale=structuredClone(context);stale.sources[4].fetchedAt=new Date(auditNow-180001).toISOString();assert.equal(reconcileMacroReferences(stale,status,{now:auditNow,build}).passed,false);
 const wrongBuild=structuredClone(status);wrongBuild.backendIdentity.stateOwnerBuild='old';assert.equal(reconcileMacroReferences(context,wrongBuild,{now:auditNow,build}).passed,false);
 
-const currentBuild='crypto-alpha-worker-v27.6.3-desk-dual-r11';
+const currentBuild='crypto-alpha-worker-v27.6.3-desk-dual-r12';
 const filteredSources=context.sources.filter(s=>!['ETHA_HOLDINGS','OKX_ETH_OPTIONS'].includes(s.id));
 const currentStatus=structuredClone(status);
 Object.assign(currentStatus.backendIdentity,{frontendBuild:currentBuild,stateOwnerBuild:currentBuild});

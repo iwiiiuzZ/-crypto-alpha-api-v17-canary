@@ -79,7 +79,7 @@ function createDeskAiBridge() {
 }
 
 const DeskAiBridge=createDeskAiBridge();
-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r11";
+const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r12";
 const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
 const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
 const API_VERSION = "7.6.0";
@@ -1420,6 +1420,23 @@ const TREASURY_DAILY_SOURCE={id:"US_TREASURY_YIELD_DAILY",seconds:21600,treasury
 function treasuryDailyUrl() {
   return "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv";
 }
+async function loadTreasuryDaily(deadline) {
+  const year = new Date().getUTCFullYear();
+  const annual = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-"+year+".csv";
+  const urls = [treasuryDailyUrl(), annual];
+  for (const url of urls) {
+    const remaining = deadline-Date.now();
+    if (remaining<100) throw Error("SOURCE_CYCLE_BUDGET_EXHAUSTED");
+    try {
+      const result = await boundedNewsFetch(url,{headers:{accept:"text/csv"}},300000,Math.min(6000,remaining));
+      return {status:"ok",httpStatus:result.response.status,yieldCurve:parseTreasuryDailyCsv(result.text),items:[],
+        sourceProvenance:url===annual?"OFFICIAL_TREASURY_ANNUAL_CSV":"OFFICIAL_TREASURY_MONTHLY_CSV",
+        parseDiagnostics:{contentStatus:"OFFICIAL_DAILY_YIELDS_PARSED",parserRevision:NEWS_PARSER_REVISION}};
+    } catch (error) {
+      if (url===annual || !([404,410].includes(error.httpStatus) || /^TREASURY_CSV_|^TREASURY_DAILY_YIELDS_/.test(error.message))) throw error;
+    }
+  }
+}
 function parseTreasuryDailyCsv(text,now=Date.now()) {
   if(typeof text!=="string"||text.length>300000)throw new Error("TREASURY_CSV_INVALID_SIZE");
   const lines=text.trim().split(/\r?\n/).filter(Boolean);
@@ -1758,9 +1775,9 @@ async function coordinatedNewsContext(owner) {
         if(owner.newsDeadlineAt-Date.now()<100)throw new Error("SOURCE_CYCLE_BUDGET_EXHAUSTED");
         if(s.jin10)data=await loadJin10(owner,fetchedAt);
         else if(s.nyfed)data=await loadNyFedCalendar(owner);
-        else{const r=await boundedNewsFetch(s.url,{headers:{accept:s.treasury?"text/csv":s.calendar?"text/calendar":"application/rss+xml, application/atom+xml, text/xml"}},600000,Math.min(6000,owner.newsDeadlineAt-Date.now()));httpStatus=r.response.status;
-          if(s.treasury){const yieldCurve=parseTreasuryDailyCsv(r.text);data={status:"ok",fetchedAt,yieldCurve,items:[],parseDiagnostics:{contentStatus:"OFFICIAL_DAILY_YIELDS_PARSED",parserRevision:NEWS_PARSER_REVISION}};}
-          else if(s.calendar){const events=parseNewsCalendar(r.text,fetchedAt);data={status:"ok",fetchedAt,events,items:[],parseDiagnostics:{contentStatus:events.length?"EVENTS_IN_WINDOW":"NO_EVENT_IN_SUPPORTED_WINDOW"}};}
+        else if(s.treasury)data=await loadTreasuryDaily(owner.newsDeadlineAt);
+        else{const r=await boundedNewsFetch(s.url,{headers:{accept:s.calendar?"text/calendar":"application/rss+xml, application/atom+xml, text/xml"}},600000,Math.min(6000,owner.newsDeadlineAt-Date.now()));httpStatus=r.response.status;
+          if(s.calendar){const events=parseNewsCalendar(r.text,fetchedAt);data={status:"ok",fetchedAt,events,items:[],parseDiagnostics:{contentStatus:events.length?"EVENTS_IN_WINDOW":"NO_EVENT_IN_SUPPORTED_WINDOW"}};}
           else{const items=parseNewsXml(r.text,s.id,fetchedAt);data={status:"ok",fetchedAt,items,parseDiagnostics:items.parseDiagnostics};}}
         const completedAt=new Date().toISOString();
         if(data.status==="ok"){data.fetchedAt=completedAt;data.items=(data.items||[]).map(i=>({...i,fetchedAt:completedAt,firstSeenAt:completedAt}));data.events=(data.events||[]).map(i=>({...i,fetchedAt:completedAt}));}

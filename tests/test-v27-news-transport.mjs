@@ -34,6 +34,21 @@ await test('Treasury retries at failure backoff expiry and caches a recovered da
  await t.coordinatedNewsContext(owner);
  assert.equal(attempts,2);
 });
+await test('Treasury monthly 404 recovers only from fresh official annual data',async()=>{
+ for(const [code,annual,expected] of [[404,'10/01/2026','ok'],[404,'01/01/2025','unavailable'],[429,'10/01/2026','unavailable']]){
+  const {f,t,owner}=setup();let annualReads=0;
+  f.c.fetch=async url=>{
+    if(!url.includes('treasury.gov'))return reply(f,url);
+    if(url.includes('current-month'))return new Response(null,{status:code});
+    assert.ok(url.endsWith('/par-yield-curve-rates-2026.csv'));annualReads++;
+    return new Response('Date,2 Yr,10 Yr\n'+annual+',4.1,4.2');
+  };
+  const news=await t.coordinatedNewsContext(owner);
+  const row=news.sources.US_TREASURY_YIELD_DAILY;
+  assert.equal(row.status,expected);assert.equal(annualReads,code===429?0:1);
+  if(expected==='ok')assert.equal(row.sourceProvenance,'OFFICIAL_TREASURY_ANNUAL_CSV');
+ }
+});
 await test('upstream response success is retained when XML parsing fails',async()=>{const {f,t,owner}=setup();f.c.fetch=async u=>u.includes('coindesk')?new Response('<html>unavailable</html>'):reply(f,u);const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.httpStatus,200);assert.equal(r.sources.COINDESK.reason,'NOT_A_NEWS_FEED');assert.equal(r.sources.COINDESK.failureStage,'PARSE');});
 await test('cold refresh limits simultaneous source requests to three',async()=>{const {f,t,owner}=setup();let active=0,max=0;f.c.fetch=async u=>{max=Math.max(max,++active);await new Promise(r=>setTimeout(r,3));active--;return reply(f,u);};const r=await t.coordinatedNewsContext(owner);assert.equal(max,3);assert.equal(r.sources.COINDESK.status,'ok');assert.equal(r.sources.BLS_CALENDAR.status,'ok');});
 await test('hotfix bypasses old generic-error backoff once then obeys new TTL',async()=>{const {f,t,owner,db}=setup();db.set('news:context:v27',{records:{COINDESK:{status:'unavailable',reason:'SOURCE_FETCH_FAILED',nextAttemptAt:f.now()+3600000,lastAttemptAt:new Date(f.now()).toISOString()}}});let reads=0;f.c.fetch=async u=>{if(u.includes('coindesk'))reads++;return reply(f,u);};const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.status,'ok');assert.equal(r.sources.COINDESK.transportRevision,'27.0.2');await t.coordinatedNewsContext(owner);assert.equal(reads,1);});

@@ -1,0 +1,67 @@
+{
+  "scope": "GitHub runner transport and parser, production acceptance pending",
+  "job": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47112936201/job/144276201029",
+  "sources": [
+    {
+      "id": "monthly",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/current-month/par-yield-curve/csv/current-month.csv",
+      "checkedAt": "2026-12-03T13:10:30.664Z",
+      "http": 200,
+      "asOf": "2026-12-02",
+      "yield2yPct": 4.86,
+      "yield10yPct": 5.07
+    },
+    {
+      "id": "annual",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-2026.csv",
+      "checkedAt": "2026-12-03T13:10:31.072Z",
+      "http": 200,
+      "asOf": "2026-12-02",
+      "yield2yPct": 4.86,
+      "yield10yPct": 5.07
+    },
+    {
+      "id": "annualQuery",
+      "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv",
+      "checkedAt": "2026-12-03T13:10:31.299Z",
+      "http": 404
+    },
+    {
+      "id": "currentJson",
+      "url": "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json",
+      "checkedAt": "2026-12-03T13:10:31.481Z",
+      "http": 200,
+      "complete": true,
+      "effective": "2026-12-02",
+      "fields": [
+        "Date",
+        "1 Mo",
+        "1.5 Month",
+        "2 Mo",
+        "3 Mo",
+        "4 Mo",
+        "6 Mo",
+        "1 Yr",
+        "2 Yr",
+        "3 Yr",
+        "5 Yr",
+        "7 Yr",
+        "10 Yr",
+        "20 Yr",
+        "30 Yr"
+      ]
+    }
+  ],
+  "production": {
+    "job": 144275913346,
+    "gates": {
+      "observationWindow": true,
+      "versionIdentity": true,
+      "independentHealth": true,
+      "autonomousSamples": true,
+      "minuteScanner": true,
+      "newEightModelReview": false,
+      "newsConsumer": true
+    }
+  }
+}
