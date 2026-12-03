@@ -1,0 +1,103 @@
+{
+  "commit": "aba41058e12ed1dbd48552954105409175017fc5",
+  "sourceGitBlobSha": "81aa9a2f9d359b45701103da2c70aa7e5d1ecd09",
+  "job": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47042497192/job/144034071189",
+  "before": {
+    "deploymentId": "7cd0384a-6e44-407f-8f87-e2f7542a30af",
+    "deployedAt": "2026-12-02T23:51:40.313Z",
+    "versions": [
+      {
+        "id": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
+        "percentage": 100
+      }
+    ],
+    "binding": {
+      "present": true,
+      "className": "ScannerState",
+      "scriptName": null,
+      "namespaceFingerprint": "aedfbcd14cd1"
+    },
+    "bindingMatches": true,
+    "singleVersion": true
+  },
+  "after": {
+    "deploymentId": "7cd0384a-6e44-407f-8f87-e2f7542a30af",
+    "deployedAt": "2026-12-02T23:51:40.313Z",
+    "versions": [
+      {
+        "id": "15482d7e-84cf-49cb-97ac-0966b640f5b7",
+        "percentage": 100
+      }
+    ],
+    "binding": {
+      "present": true,
+      "className": "ScannerState",
+      "scriptName": null,
+      "namespaceFingerprint": "aedfbcd14cd1"
+    },
+    "bindingMatches": true,
+    "singleVersion": true
+  },
+  "gates": {
+    "observationWindow": true,
+    "versionIdentity": true,
+    "independentHealth": false,
+    "autonomousSamples": false,
+    "minuteScanner": false,
+    "newEightModelReview": false,
+    "newsConsumer": true
+  },
+  "news": [
+    {
+      "source": "US_TREASURY_YIELD_DAILY",
+      "status": "unavailable",
+      "fetchedAt": "2026-12-01T12:49:24.158Z",
+      "current": false
+    }
+  ],
+  "samples": [
+    {
+      "readAt": "2026-12-03T05:26:01.079Z",
+      "health": {
+        "sampling": true,
+        "quote": true,
+        "flow": true,
+        "lastSuccessAt": "2026-12-03T05:25:59.814Z",
+        "lastTradeAt": "2026-12-03T05:25:57.457Z",
+        "bookAt": "2026-12-03T05:25:59.656Z",
+        "dataAgeSeconds": 1.156,
+        "gapSeconds": 2.5
+      },
+      "lastSuccessfulCycleAt": "2026-12-03T05:25:53.899Z"
+    },
+    {
+      "readAt": "2026-12-03T05:26:26.212Z",
+      "health": {
+        "sampling": false,
+        "quote": true,
+        "flow": false,
+        "lastSuccessAt": "2026-12-03T05:26:22.402Z",
+        "lastTradeAt": "2026-12-03T05:26:20.888Z",
+        "bookAt": "2026-12-03T05:26:19.706Z",
+        "dataAgeSeconds": 3.719,
+        "gapSeconds": 2.5
+      },
+      "lastSuccessfulCycleAt": "2026-12-03T05:25:53.899Z"
+    },
+    {
+      "readAt": "2026-12-03T05:27:26.266Z",
+      "health": {
+        "sampling": false,
+        "quote": false,
+        "flow": false,
+        "lastSuccessAt": "2026-12-03T05:26:55.118Z",
+        "lastTradeAt": null,
+        "bookAt": null,
+        "dataAgeSeconds": 31.038,
+        "gapSeconds": 2.5
+      },
+      "lastSuccessfulCycleAt": "2026-12-03T05:25:53.899Z"
+    }
+  ],
+  "isolatedSuites": 72
+}
