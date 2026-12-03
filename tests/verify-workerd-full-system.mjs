@@ -14,7 +14,7 @@ export default {async fetch(req,env,ctx){const u=new URL(req.url);
  return app.fetch(req,env,ctx);
 }};`);
 fs.writeFileSync(path.join(dir,'upstream.mjs'),`
-let now=Date.now(),barkFail=false,quoteFail=false,newsFail=false,blsFail=false,pushes=[],quote=100.5,bookCounter=0;const counts={};
+let now=Date.now(),barkFail=false,quoteFail=false,newsFail=false,blsFail=false,pushes=[],quote=100.5,bookCounter=0,tradeCounter=0;const counts={};
 export default {async fetch(req){const u=new URL(req.url);counts[u.hostname]=(counts[u.hostname]||0)+1;
  if(u.hostname==='fixtures.invalid'){const b=await req.json();if(b.now)now=b.now;if(b.barkFail!==undefined)barkFail=b.barkFail;if(b.quoteFail!==undefined)quoteFail=b.quoteFail;if(b.newsFail!==undefined)newsFail=b.newsFail;if(b.blsFail!==undefined)blsFail=b.blsFail;if(b.quote)quote=b.quote;return Response.json({now,pushes,counts});}
  if(u.hostname==='api.day.app'){const b=await req.json();if(barkFail)return Response.json({code:500},{status:503});pushes.push({title:b.title,body:b.body,isArchive:b.isArchive});return Response.json({code:200});}
@@ -68,7 +68,7 @@ export default {async fetch(req){const u=new URL(req.url);counts[u.hostname]=(co
   else if(p.endsWith('/tickers'))data=['ZEC-USDT-SWAP','BTC-USDT-SWAP','ZEC-USDT','BTC-USDT'].map(tick);
   else if(p.endsWith('ticker'))data=[tick(inst)];
   else if(p.includes('books'))data=[{ts:String(now+(++bookCounter)),seqId:String(bookCounter),bids:[[String(price-.01),'1000','0','1']],asks:[[String(price+.01),'1000','0','1']]}];
-  else if(p.endsWith('trades'))data=Array.from({length:20},(_,i)=>({instId:inst,ts:String(now-i*100),px:String(price),sz:'1',side:i%2?'buy':'sell',tradeId:String(i)}));
+  else if(p.endsWith('trades')){const stamp=now+(++tradeCounter);data=Array.from({length:20},(_,i)=>({instId:inst,ts:String(stamp-i*100),px:String(price),sz:'1',side:i%2?'buy':'sell',tradeId:String(stamp-i*100)}));}
   else if(p.endsWith('mark-price'))data=['ZEC-USDT-SWAP','BTC-USDT-SWAP'].map(id=>({instId:id,markPx:String(id.startsWith('BTC')?80000:quote),ts:String(now)}));
   else if(p.includes('index-tickers'))data=['ZEC-USDT','BTC-USDT'].map(id=>({instId:id,idxPx:String(id.startsWith('BTC')?80000:quote),ts:String(now)}));
   else if(p.endsWith('open-interest'))data=['ZEC-USDT-SWAP','BTC-USDT-SWAP'].map(id=>({instId:id,oi:'100000',oiCcy:'1000',oiUsd:'10000000',ts:String(now)}));
@@ -96,7 +96,7 @@ async function restartRuntime(){await new Promise(resolve=>{child.once('exit',re
 try{
  await startRuntime();
  async function call(p,body,auth=true){const r=await fetch(base+p,{method:body===undefined?'GET':'POST',headers:{'content-type':'application/json',...(auth?{authorization:'Bearer fixture-scanner'}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(40000)});return {http:r.status,body:await r.json()};}
- let now=Date.now();await call('/__fixture/control',{now,blsFail:true});
+ let now=Date.parse('2026-12-03T13:45:00Z');await call('/__fixture/control',{now,blsFail:true});
  assert.equal((await call('/scanner/status',undefined,false)).http,401);checks.push('private records reject missing authentication');
  const news=await call('/?view=news');assert.equal(news.http,200);assert.equal(news.body.newsContext.sources.JIN10.httpStatus,200);assert.equal(news.body.newsContext.sources.JIN10.parseDiagnostics.acceptedItemCount,1);assert.equal(news.body.newsContext.sources.FED_PRESS.parseDiagnostics.acceptedItemCount,1);assert.equal(news.body.newsContext.sources.FED_SPEECH.parseDiagnostics.acceptedItemCount,1);checks.push('news handshake through actual Durable Object and fetch');
  assert.equal(news.body.newsContext.sources.BLS_CALENDAR.httpStatus,403);assert.equal(news.body.newsContext.calendarCoverage.independentBackupAvailable,true);assert.ok(news.body.newsContext.upcomingEvents.some(e=>e.source==='NYFED_CALENDAR'));checks.push('actual runtime preserves BLS denial and consumes independent calendar');

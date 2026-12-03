@@ -1,0 +1,57 @@
+--- a/main-v188.js
++++ b/main-v188.js
+@@ -79,7 +79,7 @@
+ }
+ 
+ const DeskAiBridge=createDeskAiBridge();
+-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r12";
++const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r13";
+ const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
+ const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
+ const API_VERSION = "7.6.0";
+@@ -286,10 +286,13 @@
+ async function recoverOkxTicker(owner,instId,initial,force=false) {
+   if(!force&&tickerRowValid(initial))return {...initial,_endpoint:"/api/v5/market/tickers"};
+   const policy={freshSeconds:2,staleSeconds:15};
+-  let data=await coordinatedPublicEndpoint(owner,`/api/v5/market/ticker?instId=${encodeURIComponent(instId)}`,policy,force);
+-  let row=data.rows?.find(r=>r.instId===instId);
+-  if(tickerRowValid(row,force?20:35)&&(!force||data.state==="live"))return {...row,_endpoint:data.endpoint,_sampleState:data.state};
+-  const attempts=[data.error||"Single ticker invalid"];
++  const attempts=[];
++  if(!force){
++    const single=await coordinatedPublicEndpoint(owner,`/api/v5/market/ticker?instId=${encodeURIComponent(instId)}`,policy);
++    const ticker=single.rows?.find(r=>r.instId===instId);
++    if(tickerRowValid(ticker))return {...ticker,_endpoint:single.endpoint,_sampleState:single.state};
++    attempts.push(single.error||"Single ticker invalid");
++  }
+   const [trades,initialBook]=await Promise.all([
+     coordinatedPublicEndpoint(owner,`/api/v5/market/trades?instId=${encodeURIComponent(instId)}&limit=1`,policy,force),
+     coordinatedPublicEndpoint(owner,`/api/v5/market/books?instId=${encodeURIComponent(instId)}&sz=5`,policy,force),
+@@ -300,7 +303,7 @@
+   const trade=trades.rows?.filter(r=>r.instId===instId).sort((a,b)=>Number(b.ts)-Number(a.ts))[0], b=book.rows?.[0];
+   if(trade&&b&&usableTimestamp(trade.ts,force?20:35)&&usableTimestamp(b.ts,force?20:35)
+     &&(!force||(trades.state==="live"&&book.state==="live"))) {
+-    row={instId,last:trade.px,bidPx:b.bids?.[0]?.[0],askPx:b.asks?.[0]?.[0],ts:String(Math.min(Number(trade.ts),Number(b.ts))),
++    const row={instId,last:trade.px,bidPx:b.bids?.[0]?.[0],askPx:b.asks?.[0]?.[0],ts:String(Math.min(Number(trade.ts),Number(b.ts))),
+       _lastTradeTs:trade.ts,_bookTs:b.ts,_endpoint:"OKX_SWAP_TRADES_PLUS_BOOK",_sampleState:"live",_fallbackErrors:attempts};
+     if(tickerRowValid(row,force?20:35))return row;
+   }
+@@ -5180,6 +5183,9 @@
+   const first = await verifyOkxScannerPrice(symbol, env);
+   await delay(SCANNER_DOUBLE_SAMPLE_DELAY_MS);
+   const second = await verifyOkxScannerPrice(symbol, env);
++  for(const field of ["lastTradeTimestamp","bookTimestamp"]){
++    if(!(Date.parse(second[field])>Date.parse(first[field])))throw new Error("OKX_ZONE_SAMPLES_NOT_ADVANCING");
++  }
+   const samples = [first, second].map((sample) => ({
+     last: sample.last,
+     markPrice: sample.markPrice,
+@@ -5187,6 +5193,8 @@
+     ask: sample.ask,
+     midpoint: sample.midpoint,
+     exchangeTimestamp: sample.exchangeTimestamp,
++    lastTradeTimestamp: sample.lastTradeTimestamp,
++    bookTimestamp: sample.bookTimestamp,
+     checkedAt: sample.verification?.checkedAt,
+     insideEntryZone: priceInsideEntryZone(sample.last, entryZone),
+   }));

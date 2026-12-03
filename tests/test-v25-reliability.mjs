@@ -66,7 +66,24 @@ await test('all quote paths rate limited: no fabricated price, cooldown persists
  const f=fx();quoteFallback(f,{failAll:true});await assert.rejects(()=>f.t.coordinatedDirectQuote(f.owner,'ZECUSDT'));
  const n=f.calls.length;const owner=new f.t.ScannerState({storage:f.storage});await assert.rejects(()=>f.t.coordinatedDirectQuote(owner,'ZECUSDT'));assert.equal(f.calls.length,n);
 });
-await test('direct reminder double sample really fetches twice',async()=>{const f=fx();f.setHandler(u=>u.pathname.endsWith('/ticker')?ok([f.ticker()]):ok([]));const q=await f.t.verifyOkxScannerZone('ZECUSDT',{min:99,max:101},f.env);assert.equal(q.confirmed,true);assert.equal(f.calls.filter(u=>u.includes('/ticker?')).length,2);});
+for(const [name,tradeStep,bookStep,expected] of [
+ ['fresh trade and book advance',1,1,true],['duplicate trade',0,1,false],
+ ['duplicate book',1,0,false],['both unchanged',0,0,false],['out-of-order trade',-1,1,false],
+]){
+ await test('direct zone verification: '+name,async()=>{
+  const f=fx();
+  let trades=0,books=0;
+  f.setHandler(u=>{
+   if(u.pathname.endsWith('/trades'))return ok([{instId:'ZEC-USDT-SWAP',px:'100',ts:String(f.now()-1000+trades++*tradeStep)}]);
+   if(u.pathname.endsWith('/books'))return ok([{bids:[['99.99','10']],asks:[['100.01','10']],ts:String(f.now()-1000+books++*bookStep)}]);
+   return ok([]);
+  });
+  const result=f.t.verifyOkxScannerZone('ZECUSDT',{min:99,max:101},f.env);
+  if(expected)assert.equal((await result).confirmed,true);
+  else await assert.rejects(result,/OKX_ZONE_SAMPLES_NOT_ADVANCING/);
+  assert.equal(trades,2);assert.equal(books,2);
+ });
+}
 await test('stale recent trade cannot be combined with a fresh book',async()=>{const f=fx();quoteFallback(f);const base=f.c.fetch;f.c.fetch=async(u,o)=>String(u).includes('/trades?')?ok([{instId:'ZEC-USDT-SWAP',px:'100',ts:String(f.now()-60000)}]):base(u,o);await assert.rejects(()=>f.t.verifyOkxScannerPrice('ZECUSDT',f.env));});
 await test('state endpoint read retries a transient failure then recovers',async()=>{const f=fx();let n=0;const original=f.storage.get;f.storage.get=async k=>{if(n++===0)throw new Error('transient database');return original(k);};const r=await f.t.scannerStatus(f.env);assert.equal(r.status,'ok');assert.equal(r.diagnostics.stateReadSucceeded,true);});
 await test('persistent state error is readable degraded JSON and does not erase state',async()=>{const f=fx();f.put('scanner:observations:v23',{records:[{observationId:'keep',state:'OBSERVING'}]});f.storage.get=async()=>{throw new Error('database unavailable');};const r=await(await f.c.worker.fetch(authRequest('/scanner/status'),f.env,{})).json();assert.equal(r.status,'degraded');assert.equal(r.diagnostics.heartbeatHealthy,false);assert.equal(r.observations,null);assert.equal(f.db.get('scanner:observations:v23').value.records[0].observationId,'keep');});
