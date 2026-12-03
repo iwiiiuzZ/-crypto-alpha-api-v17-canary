@@ -6637,7 +6637,7 @@ function pushAuditSummary(book) {
     historicalCoverage:"ONLY_ATTEMPTS_RECORDED_AFTER_THIS_UPDATE",archiveRequested:true,archiveIsNotDeviceReceipt:true,deviceReceiptVerified:false};
 }
 async function sendBark(env, notification, context={}) {
-  const attempt={attemptId:crypto.randomUUID(),kind:PUSH_KINDS.includes(context.kind)?context.kind:"CONTROL",stage:scannerText(context.stage,"UNSPECIFIED",50),
+  const attempt={attemptId:crypto.randomUUID(),producerBuild:BUILD,kind:PUSH_KINDS.includes(context.kind)?context.kind:"CONTROL",stage:scannerText(context.stage,"UNSPECIFIED",50),
     eventId:scannerText(context.eventId,"",150)||null,attemptedAt:new Date(Date.now()).toISOString(),outcome:"ATTEMPTING",deviceReceiptVerified:false};
   try{await recordPushAudit(env,attempt,{});}catch{}
   const finish=async patch=>{try{return await recordPushAudit(env,attempt,{...patch,completedAt:new Date(Date.now()).toISOString()});}catch{return false;}};

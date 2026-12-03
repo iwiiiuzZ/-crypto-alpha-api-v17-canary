@@ -61,8 +61,15 @@ async function sample(){
       ||totals.conditionsMet>totals.observations||totals.invalidated>totals.observations)throw Error('INVALID_SIGNAL_COUNTERS');
     counters[asset]={observations:totals.observations,conditionsMet:totals.conditionsMet,invalidated:totals.invalidated};
   }
+  const attempts=status.notificationAudit?.recentAttempts;
+  const naturalReceipts=Array.isArray(attempts)?attempts.filter(row=>
+    row.producerBuild===manifest.build&&Date.parse(row.attemptedAt)>=Date.parse(live.deployedAt)&&
+    Date.parse(row.completedAt)>=Date.parse(row.attemptedAt)&&row.outcome==="PROVIDER_ACCEPTED"&&
+    row.providerCode===200&&row.httpStatus>=200&&row.httpStatus<300&&
+    (row.kind!=="CONTROL"||(row.stage==="AUTONOMOUS_NOTICE"&&row.eventId?.startsWith("DESK:")))
+  ).map(({kind,stage,completedAt})=>({kind,stage,completedAt})):null;
   const minute=(Math.floor(checked/60000)+480)%1440;
-  return {activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
+  return {naturalReceipts,activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
 }
 async function publicContext(){
  const news=await requestJson(fetch,config.origin+'/?view=news');
