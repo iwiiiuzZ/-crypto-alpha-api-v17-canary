@@ -29,7 +29,12 @@ def inspect(archive, scanner=False, paper=False):
                 sql = " FROM _cf_KV WHERE CAST(key AS TEXT) GLOB 'desk:v2:journal:*'"
                 total = db.execute("SELECT count(*)" + sql).fetchone()[0]
                 latest = db.execute("SELECT value" + sql + " ORDER BY key DESC LIMIT 100")
-                return {"total": total, "rows": [base64.b64encode(row[0]).decode("ascii") for row in latest]}
+                rows = [base64.b64encode(row[0]).decode("ascii") for row in latest]
+                state = {}
+                for name, key in (("watches", "desk:v1:watches"), ("alerts", "desk:v2:alerts")):
+                    data = db.execute("SELECT value FROM _cf_KV WHERE CAST(key AS TEXT)=?", (key,)).fetchone()
+                    state[name] = base64.b64encode(data[0]).decode("ascii") if data else None
+                return {"total": total, "rows": rows, **state}
             if scanner:
                 row = db.execute("SELECT value FROM _cf_KV WHERE CAST(key AS TEXT)=?", ("desk:v2:market-scanner",)).fetchone()
                 if row is None:
