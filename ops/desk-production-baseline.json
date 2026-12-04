@@ -7,12 +7,13 @@
   "deploymentId": "84f3fe60-9a84-495a-abc2-c9e946608d75",
   "versionId": "a4218537-25e8-4b25-9914-8929be494baa",
   "namespaceFingerprint": "aedfbcd14cd1",
-  "autonomousWindowPassed": false,
+  "autonomousWindowPassed": true,
   "requiredNewsCoveragePassed": false,
   "blsFourSourceConsumptionVerified": false,
   "verifiedAt": "2026-12-04T05:25:54.204Z",
   "finalDeliveryAccepted": false,
   "deviceReceiptVerified": false,
-  "scope": "PHYSICAL_DEPLOYMENT_AND_AUTHENTICATED_POSTFLIGHT",
-  "runUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47272512941/job/144839067423"
+  "scope": "PHYSICAL_DEPLOYMENT_AND_SAMPLED_OPERATIONAL_WINDOW",
+  "runUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47272512941/job/144839067423",
+  "operationalEvidence": "delivery/operational-r14-20261204.json"
 }
