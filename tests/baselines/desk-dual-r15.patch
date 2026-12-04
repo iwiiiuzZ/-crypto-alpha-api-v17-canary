@@ -1,0 +1,58 @@
+--- a/main-v188.js
++++ b/main-v188.js
+@@ -79,7 +79,7 @@
+ }
+ 
+ const DeskAiBridge=createDeskAiBridge();
+-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r14";
++const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r15";
+ const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
+ const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
+ const API_VERSION = "7.6.0";
+@@ -8935,15 +8935,17 @@
+  }
+  const byAsset=Object.fromEntries(["ZEC","BTC"].map(asset=>[asset,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset))]));
+  const byStrategy=Object.fromEntries(["BTC","ZEC"].map(asset=>[asset,Object.fromEntries(["DT01","DT02","DT03","DT04","DT05"].map(id=>[id,AlphaDeskAutonomy.statistics(compact.filter(r=>r.asset===asset&&r.model===id))]))]));
+- const value={...AlphaDeskAutonomy.statistics(compact),byAsset,byStrategy,complete,recordCount:compact.length,asOf:new Date().toISOString(),
+-  superseded:compact.filter(r=>r.status==='SUPERSEDED').length};
++ const supported=compact.filter(row=>row.asset==='BTC'||row.asset==='ZEC');
++ const value={...AlphaDeskAutonomy.statistics(supported),byAsset,byStrategy,complete,recordCount:compact.length,
++  supportedRecordCount:supported.length,allHistory:AlphaDeskAutonomy.statistics(compact),asOf:new Date().toISOString(),
++  superseded:supported.filter(r=>r.status==='SUPERSEDED').length};
+  if((owner.deskLedgerGeneration||0)===generation)owner.deskLedgerSummary={generation,at:Date.now(),value};
+  return value;
+ }
+ async function deskJournal(owner,before=null){
+  const storage=owner.ctx.storage;const entries=await storage.list({prefix:DESK_JOURNAL_PREFIX,reverse:true,limit:101,...(before?{end:before}:{})});
+  const pairs=[...entries.entries()],page=pairs.slice(0,100),records=page.map(([,r])=>r),statistics=await deskLedgerStatistics(owner);
+- return {records,statistics,scope:statistics.complete?'成绩覆盖全部历史；列表每页100条，旧版修订仅供审计':'历史超过本轮汇总上限，成绩尚不完整，不作为系统胜率',nextBefore:pairs.length>100?page.at(-1)[0]:null};
++ return {records,statistics,scope:statistics.complete?'成绩汇总 BTC、ZEC；历史列表保留全部品种和旧修订，每页100条':'历史超过本轮汇总上限，成绩尚不完整，不作为系统胜率',nextBefore:pairs.length>100?page.at(-1)[0]:null};
+ }
+ async function deskOperations(owner){
+  const storage=owner.ctx.storage;const [settings,journal,alerts,tapes,health,marketScanner]=await Promise.all([deskSettings(owner),deskJournal(owner),storage.get(DESK_ALERT_KEY),storage.list({prefix:'desk:v2:tape:'}),storage.get('desk:v2:health'),storage.get('desk:v2:market-scanner')]);
+@@ -9087,7 +9089,7 @@
+ async function deskPaperTick(owner,entryPlan=null,ticker=null){
+  return deskSerial(owner,async()=>{
+   const storage=owner.ctx.storage,active=await storage.get(DESK_ACTIVE_KEY)||[];if(!active.length)return;
+-  const quotes={};for(const symbol of ['BTC','ZEC']){try{quotes[symbol]=AlphaDeskDecision.deskQuote(entryPlan?.asset===symbol?ticker:await deskDirectQuote(owner,symbol));}catch{quotes[symbol]=null;}}
++  const quotes=new Map();
+   const next=[];
+   owner.deskLastQuote ||= new Map();
+   for(const key of active){
+@@ -9095,7 +9097,15 @@
+    const previousQuote=owner.deskLastQuote.get(key);
+    const old=previousQuote && Date.parse(previousQuote)>(Date.parse(saved.lastQuoteAt)||0)?{...saved,lastQuoteAt:previousQuote}:saved;
+    const reviewed=entryPlan?.id===old.plan.id&&entryPlan?.revision===old.plan.revision;
+-   const updated=AlphaDeskAutonomy.advance(old,quotes[old.plan.asset],Date.now(),reviewed);
++   const symbol=old.plan.asset;
++   if(!quotes.has(symbol)){
++    let quote=null;
++    if(symbol==='BTC'||symbol==='ZEC'){
++     try{quote=AlphaDeskDecision.deskQuote(entryPlan?.asset===symbol?ticker:await deskDirectQuote(owner,symbol));}catch{}
++    }
++    quotes.set(symbol,quote);
++   }
++   const updated=AlphaDeskAutonomy.advance(old,quotes.get(symbol),Date.now(),reviewed);
+    // Persist the lifecycle transition and its notification in the same transaction.
+    await storage.transaction(async tx=>{
+     if(deskCloseReminderDue(Date.now()))await deskQueueCloseReminder(tx,old,Date.now());

@@ -9,7 +9,8 @@ f.advance(Date.parse('2026-10-02T13:45:00Z')-f.now());
 const now=f.now();
 const quote=(price=100)=>({status:'ok',source:'OKX_USDT_PERPETUAL',priceType:'LAST_TRADE_PLUS_REAL_BOOK',last:price,bid:price-.01,ask:price,lastTradeTimestamp:at(f.now()),bookTimestamp:at(f.now()),exchangeTimestamp:at(f.now())});
 let price=100,pushes=0,fail=true;
-f.c.runtimeQuote=async()=>quote(price);
+const requestedQuotes=[];
+f.c.runtimeQuote=async(_owner,symbol)=>{requestedQuotes.push(symbol);return quote(price);};
 f.c.runtimePush=async()=>{pushes++;return {sent:!fail,providerAcceptedAt:!fail?at(f.now()):null};};
 const api=runInContext(`deskDirectQuote=runtimeQuote;sendBark=runtimePush;fastMonitorConfigured=()=>true;ensureFastMonitor=async()=>({scheduled:true});({capture:captureDeskPlans,tick:deskPaperTick,read:deskOperations,control:deskControl,flush:deskFlushAlerts,alert:deskAlert,market:recordDeskMarketScan})`,f.c);
 const plan={id:'ZEC-B1-LONG-INTRADAY-a',revision:'v1',eventAt:at(now-900000),asset:'ZEC',model:'B1',direction:'LONG',horizon:'INTRADAY',low:99,high:100,stop:95,invalidation:97,target:116,costPct:.15,capturedAt:at(now),expiresAt:at(now+900000)};
@@ -32,7 +33,7 @@ assert.equal((await api.read(owner)).journal.records.length,1,'a moving boundary
 assert.equal(state.get('desk:v1:watches').length,1);
 const restarted={ctx:{storage},env:{}};
 assert.equal((await api.read(restarted)).journal.records.length,1,'journal survives isolate restart');
-await api.tick(owner);assert.equal((await api.read(owner)).journal.records[0].status,'WAITING');
+await api.tick(owner);assert.deepEqual(requestedQuotes,['ZEC']);assert.equal((await api.read(owner)).journal.records[0].status,'WAITING');
 await api.tick(owner,plan,quote());assert.equal((await api.read(owner)).journal.records[0].status,'OPEN');
 assert.equal((await api.read(owner)).alerts.filter(a=>a.id.startsWith('ENTRY:')).length,1,'paper entry has its own durable notification');
 const amended={...plan,revision:'v2',target:118,capturedAt:at(f.now())};await api.capture(owner,{...scan,assets:{...scan.assets,ZEC:{...asset,plans:[amended]}}},snapshot);
@@ -63,9 +64,14 @@ assert.equal(state.get('desk:v2:health').incidentOpen,false,'sustained healthy s
 assert.equal(failures(),0,'technical faults never enter phone queue');
 console.log('PASS technical health stays internal');
 // Statistics must include older pages and remain identical when paging the list.
-for(let i=0;i<145;i++)state.set('desk:v2:journal:2020-'+String(i).padStart(4,'0'),{status:i%2?'WIN':'LOSS',closedAt:at(now+i),exit:{netR:i%2?2:-1},plan:{id:'old-'+i,revision:'one'}});
+for(let i=0;i<145;i++)state.set('desk:v2:journal:2020-'+String(i).padStart(4,'0'),{status:i%2?'WIN':'LOSS',closedAt:at(now+i),exit:{netR:i%2?2:-1},plan:{asset:'BTC',id:'old-'+i,revision:'one'}});
 owner.deskLedgerGeneration=(owner.deskLedgerGeneration||0)+1;
-const all=await api.read(owner);assert.equal(all.journal.records.length,100);assert.equal(all.journal.statistics.sampleSize,146);assert.equal(all.journal.statistics.complete,true);
+state.set('desk:v2:journal:2019-legacy',{status:'WIN',closedAt:at(now),exit:{netR:5},plan:{asset:'ETH'}});
+state.set('desk:v2:journal:2019-unknown',{status:'WIN',closedAt:at(now),exit:{netR:3},plan:{}});
+const all=await api.read(owner);
+assert.equal(all.journal.statistics.allHistory.sampleSize,148);
+assert.equal(all.journal.statistics.recordCount-all.journal.statistics.supportedRecordCount,2);
+assert.equal(all.journal.records.length,100);assert.equal(all.journal.statistics.sampleSize,146);assert.equal(all.journal.statistics.complete,true);
 const earlier=await api.control(owner,{value:{action:'history',before:all.journal.nextBefore}});
 assert.equal(earlier.body.statistics.sampleSize,146,'changing pages must not change the system win rate');
 assert.equal((await api.read({ctx:{storage},env:{}})).journal.statistics.sampleSize,146,'all-history statistics survive restart');

@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { cloudflareSnapshot, requestJson } from "./diagnostics.mjs";
 import { assessCurrentRelease } from "./current-release.mjs";
 
-export const DESK_BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r14";
+export const DESK_BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r15";
 
 export function isAuthorizedDeskDispatch(env = process.env) {
   if(isAuthorizedOwnerRelease(env))return true;
@@ -37,8 +37,8 @@ export async function deskPreflight(config, baseline, env = process.env) {
   // production window. For this repair require its exact previously observed
   // physical version, every identity gate, and a currently healthy authenticated owner.
   const pinnedRepair=baseline.status==='VERIFIED_PHYSICAL_DEPLOYMENT' && isAuthorizedDeskDispatch(env)
-    && baseline.versionId==='affc91f7-701e-423b-a5b7-d2ace14080fc' && baseline.deploymentId==='7d618ceb-efa4-4b49-91c0-d40cf4f76362'
-    && baseline.sourceGitBlobSha==='d686197ab527236dc90ed82616312afbcd399dee'
+    && baseline.versionId==='a4218537-25e8-4b25-9914-8929be494baa' && baseline.deploymentId==='84f3fe60-9a84-495a-abc2-c9e946608d75'
+    && baseline.sourceGitBlobSha==='f73637e940be597d20aa32696f8e59c2781ea6be'
     && reviewed.failedGates.length===1 && reviewed.failedGates[0]==='verifiedWindow';
   if ((!reviewed.alreadyDeployed && !pinnedRepair) || scanner.status !== "ok" || scanner.build !== baseline.build
       || scanner.backendIdentity?.matched !== true || scanner.diagnostics?.stateReadSucceeded !== true) {
