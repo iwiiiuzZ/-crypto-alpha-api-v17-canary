@@ -53,3 +53,9 @@ console.log('PASS official BLS authenticated relay integrity, origin, TTL, no fa
 
 assert.equal(reviewedRelayTarget('crypto-alpha-worker-v27.6.3-desk-dual-r4',nextDesk),true);
 assert.equal(reviewedRelayTarget('crypto-alpha-worker-v27.6.3-desk-dual-r4',reviewedDesk),false);
+
+const currentDesk='crypto-alpha-worker-v27.6.3-desk-dual-r15';
+assert.equal(reviewedRelayTarget(currentDesk,currentDesk),true);
+assert.equal(reviewedRelayTarget(currentDesk,'crypto-alpha-worker-v27.6.3-desk-dual-r14'),true);
+assert.equal(reviewedRelayTarget(currentDesk,'crypto-alpha-worker-v27.6.3-desk-dual-r13'),false);
+assert.equal(reviewedRelayTarget(currentDesk,'crypto-alpha-worker-v27.6.3-desk-dual-r16'),false);
