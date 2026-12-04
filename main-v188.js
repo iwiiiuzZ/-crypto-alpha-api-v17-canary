@@ -79,7 +79,7 @@ function createDeskAiBridge() {
 }
 
 const DeskAiBridge=createDeskAiBridge();
-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r13";
+const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r14";
 const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
 const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
 const API_VERSION = "7.6.0";
@@ -1417,7 +1417,7 @@ const NEWS_SOURCES = [
   {id:"BLS_CPI",url:"https://www.bls.gov/feed/cpi.rss",seconds:300},
   {id:"BLS_PPI",url:"https://www.bls.gov/feed/ppi.rss",seconds:300},
   {id:"BLS_EMPLOYMENT",url:"https://www.bls.gov/feed/empsit.rss",seconds:300},
-  {id:"BLS_CALENDAR",url:"https://www.bls.gov/schedule/news_release/bls.ics",seconds:3600,calendar:true},
+  {id:"BLS_CALENDAR",url:"https://www.bls.gov/schedule/news_release/bls.ics",seconds:900,calendar:true},
 ];
 // Official Treasury end-of-day par yields; never substitute for live US2Y/US10Y quotes.
 const TREASURY_DAILY_SOURCE={id:"US_TREASURY_YIELD_DAILY",seconds:21600,treasury:true};
@@ -1427,19 +1427,32 @@ function treasuryDailyUrl() {
 async function loadTreasuryDaily(deadline) {
   const year = new Date().getUTCFullYear();
   const annual = "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-"+year+".csv";
-  const urls = [treasuryDailyUrl(), annual];
+  const currentJson = "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json";
+  const urls = [treasuryDailyUrl(), annual,currentJson];
   for (const url of urls) {
     const remaining = deadline-Date.now();
     if (remaining<100) throw Error("SOURCE_CYCLE_BUDGET_EXHAUSTED");
     try {
-      const result = await boundedNewsFetch(url,{headers:{accept:"text/csv"}},300000,Math.min(6000,remaining));
-      return {status:"ok",httpStatus:result.response.status,yieldCurve:parseTreasuryDailyCsv(result.text),items:[],
-        sourceProvenance:url===annual?"OFFICIAL_TREASURY_ANNUAL_CSV":"OFFICIAL_TREASURY_MONTHLY_CSV",
+      const json = url===currentJson;
+      const result = await boundedNewsFetch(url,{headers:{accept:json?"application/json":"text/csv"}},300000,Math.min(6000,remaining));
+      const yieldCurve = json?parseTreasuryCurrentJson(result.text):parseTreasuryDailyCsv(result.text);
+      return {status:"ok",httpStatus:result.response.status,yieldCurve,items:[],
+        sourceProvenance:json?"OFFICIAL_TREASURY_DAILY_JSON":url===annual?"OFFICIAL_TREASURY_ANNUAL_CSV":"OFFICIAL_TREASURY_MONTHLY_CSV",
         parseDiagnostics:{contentStatus:"OFFICIAL_DAILY_YIELDS_PARSED",parserRevision:NEWS_PARSER_REVISION}};
     } catch (error) {
-      if (url===annual || !([404,410].includes(error.httpStatus) || /^TREASURY_CSV_|^TREASURY_DAILY_YIELDS_/.test(error.message))) throw error;
+      if (url===currentJson || !([404,410].includes(error.httpStatus) || /^TREASURY_CSV_|^TREASURY_DAILY_YIELDS_/.test(error.message))) throw error;
     }
   }
+}
+function parseTreasuryCurrentJson(text) {
+  const value=JSON.parse(text), row=value?.current;
+  const date=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value?.effective_date);
+  if(value?.complete!==true||value.legacy_type!=="daily_treasury_yield_curve"||!date||
+     row?.Date!==date[2]+"/"+date[3]+"/"+date[1]||value.effective_date>new Date().toISOString().slice(0,10))
+    throw Error("TREASURY_DAILY_JSON_INVALID");
+  const yields=[row["2 Yr"],row["10 Yr"]];
+  if(!yields.every(rate=>typeof rate==="string"&&/^\d+(?:\.\d+)?$/.test(rate)))throw Error("TREASURY_DAILY_JSON_INVALID_YIELDS");
+  return parseTreasuryDailyCsv("Date,2 Yr,10 Yr\n"+row.Date+","+yields.join(","));
 }
 function parseTreasuryDailyCsv(text,now=Date.now()) {
   if(typeof text!=="string"||text.length>300000)throw new Error("TREASURY_CSV_INVALID_SIZE");
@@ -1453,7 +1466,7 @@ function parseTreasuryDailyCsv(text,now=Date.now()) {
     if(!match)continue;
     const timestamp=Date.UTC(+match[3],+match[1]-1,+match[2]);
     const d=new Date(timestamp);
-    if(d.getUTCFullYear()!==+match[3]||d.getUTCMonth()!==+match[1]-1||d.getUTCDate()!==+match[2]||timestamp>now+86400000)continue;
+    if(d.getUTCFullYear()!==+match[3]||d.getUTCMonth()!==+match[1]-1||d.getUTCDate()!==+match[2]||timestamp>now)continue;
     const y2=Number(cells[two]),y10=Number(cells[ten]);
     if(!Number.isFinite(y2)||!Number.isFinite(y10)||y2<=0||y10<=0||y2>=30||y10>=30)continue;
     rows.push({timestamp,asOf:d.toISOString().slice(0,10),yield2yPct:y2,yield10yPct:y10});
@@ -1773,7 +1786,7 @@ async function coordinatedNewsContext(owner) {
         records[s.id]={...old,status:"unavailable",reason:"OFFICIAL_RELAY_STALE",cacheState:"stale-on-error"};
       }
       if(old&&old.transportRevision===NEWS_TRANSPORT_REVISION&&old.nextAttemptAt>now)return;
-      if(old?.status==="ok"&&old.transportRevision===NEWS_TRANSPORT_REVISION&&old.parserRevision===NEWS_PARSER_REVISION&&now-Date.parse(old.lastAttemptAt||old.fetchedAt)<s.seconds*1000)return;
+      if(records[s.id]?.status==="ok"&&old.transportRevision===NEWS_TRANSPORT_REVISION&&old.parserRevision===NEWS_PARSER_REVISION&&now-Date.parse(old.lastAttemptAt||old.fetchedAt)<s.seconds*1000)return;
       const started=Date.now(),attemptAt=new Date(started).toISOString();let httpStatus=null;
       try{let data;
         if(owner.newsDeadlineAt-Date.now()<100)throw new Error("SOURCE_CYCLE_BUDGET_EXHAUSTED");
@@ -6624,7 +6637,7 @@ function pushAuditSummary(book) {
     historicalCoverage:"ONLY_ATTEMPTS_RECORDED_AFTER_THIS_UPDATE",archiveRequested:true,archiveIsNotDeviceReceipt:true,deviceReceiptVerified:false};
 }
 async function sendBark(env, notification, context={}) {
-  const attempt={attemptId:crypto.randomUUID(),kind:PUSH_KINDS.includes(context.kind)?context.kind:"CONTROL",stage:scannerText(context.stage,"UNSPECIFIED",50),
+  const attempt={attemptId:crypto.randomUUID(),producerBuild:BUILD,kind:PUSH_KINDS.includes(context.kind)?context.kind:"CONTROL",stage:scannerText(context.stage,"UNSPECIFIED",50),
     eventId:scannerText(context.eventId,"",150)||null,attemptedAt:new Date(Date.now()).toISOString(),outcome:"ATTEMPTING",deviceReceiptVerified:false};
   try{await recordPushAudit(env,attempt,{});}catch{}
   const finish=async patch=>{try{return await recordPushAudit(env,attempt,{...patch,completedAt:new Date(Date.now()).toISOString()});}catch{return false;}};

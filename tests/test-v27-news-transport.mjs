@@ -49,6 +49,31 @@ await test('Treasury monthly 404 recovers only from fresh official annual data',
   if(expected==='ok')assert.equal(row.sourceProvenance,'OFFICIAL_TREASURY_ANNUAL_CSV');
  }
 });
+await test('Treasury falls back to validated official daily JSON when both CSV paths are missing',async()=>{
+ for(const scenario of ['valid','incomplete','mismatchedDate','missingYield','stale','future','rateLimited']){
+  const {f,t,owner}=setup();let jsonReads=0;
+  f.c.fetch=async url=>{
+   if(!url.includes('treasury.gov'))return reply(f,url);
+   if(url.endsWith('.csv'))return new Response(null,{status:scenario==='rateLimited'?429:404});
+   assert.equal(url,'https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json');jsonReads++;
+   const date=scenario==='stale'?['2025-01-01','01/01/2025']:scenario==='future'?['2027-01-01','01/01/2027']:['2026-10-01','10/01/2026'];
+   return Response.json({legacy_type:'daily_treasury_yield_curve',complete:scenario!=='incomplete',effective_date:date[0],
+    current:{Date:scenario==='mismatchedDate'?'10/02/2026':date[1],'2 Yr':'4.86','10 Yr':scenario==='missingYield'?null:'5.08'}});
+  };
+  const result=await t.coordinatedNewsContext(owner),receipt=result.sources.US_TREASURY_YIELD_DAILY;
+  assert.equal(jsonReads,scenario==='rateLimited'?0:1);
+  assert.equal(receipt.status,scenario==='valid'?'ok':'unavailable');
+  if(scenario==='valid'){assert.equal(receipt.sourceProvenance,'OFFICIAL_TREASURY_DAILY_JSON');assert.equal(result.treasuryDaily.yield10yPct,5.08);assert.equal(result.treasuryDaily.previousAsOf,null);}
+ }
+});
+await test('BLS calendar refreshes before the twenty-minute consumption limit',async()=>{
+ const {f,t,owner}=setup();let reads=0;
+ f.c.fetch=async url=>{if(url.endsWith('bls.ics'))reads++;return reply(f,url);};
+ await t.coordinatedNewsContext(owner);
+ f.advance(899000);await t.coordinatedNewsContext(owner);assert.equal(reads,1);
+ f.advance(1000);const result=await t.coordinatedNewsContext(owner);assert.equal(reads,2);
+ assert.equal(Date.parse(result.sources.BLS_CALENDAR.fetchedAt),f.now());
+});
 await test('upstream response success is retained when XML parsing fails',async()=>{const {f,t,owner}=setup();f.c.fetch=async u=>u.includes('coindesk')?new Response('<html>unavailable</html>'):reply(f,u);const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.httpStatus,200);assert.equal(r.sources.COINDESK.reason,'NOT_A_NEWS_FEED');assert.equal(r.sources.COINDESK.failureStage,'PARSE');});
 await test('cold refresh limits simultaneous source requests to three',async()=>{const {f,t,owner}=setup();let active=0,max=0;f.c.fetch=async u=>{max=Math.max(max,++active);await new Promise(r=>setTimeout(r,3));active--;return reply(f,u);};const r=await t.coordinatedNewsContext(owner);assert.equal(max,3);assert.equal(r.sources.COINDESK.status,'ok');assert.equal(r.sources.BLS_CALENDAR.status,'ok');});
 await test('hotfix bypasses old generic-error backoff once then obeys new TTL',async()=>{const {f,t,owner,db}=setup();db.set('news:context:v27',{records:{COINDESK:{status:'unavailable',reason:'SOURCE_FETCH_FAILED',nextAttemptAt:f.now()+3600000,lastAttemptAt:new Date(f.now()).toISOString()}}});let reads=0;f.c.fetch=async u=>{if(u.includes('coindesk'))reads++;return reply(f,u);};const r=await t.coordinatedNewsContext(owner);assert.equal(r.sources.COINDESK.status,'ok');assert.equal(r.sources.COINDESK.transportRevision,'27.0.2');await t.coordinatedNewsContext(owner);assert.equal(reads,1);});

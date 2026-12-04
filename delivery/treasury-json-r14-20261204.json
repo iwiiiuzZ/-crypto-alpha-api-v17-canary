@@ -1,0 +1,11 @@
+{
+  "source": "3fac34da60271e165eb1fa8103ef78a43340ae65",
+  "origin": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47228900818/job/144690420501",
+  "effective": "2026-12-03",
+  "http": 200,
+  "twoYear": 4.86,
+  "tenYear": 5.08,
+  "scope": "GitHub 网络获取财政部官方日数据。生产 Worker 及消费者仍待核验。",
+  "transportCasesPassed": 22,
+  "newsParserCasesPassed": 14
+}
