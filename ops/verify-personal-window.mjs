@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {deserialize} from 'node:v8';
 import {setTimeout as delay} from 'node:timers/promises';
+import {statistics} from '../modules/desk-autonomy.mjs';
 import {reconcileMacroReferences} from './macro-reference-consumption-check.mjs';
 import {cloudflareSnapshot,requestJson} from './diagnostics.mjs';
 
@@ -27,12 +28,21 @@ async function sample(){
   const response=await fetch(queryUrl,{headers,redirect:'error',signal:AbortSignal.timeout(90000)});
   if(!response.ok)throw Error('EXPORT_HTTP_'+response.status);
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'desk-sample-'));
-  let state;
+  let state,paper;
   try{
     const copy=path.join(dir,'state.zip');
     fs.writeFileSync(copy,Buffer.from(await response.arrayBuffer()),{mode:0o600});
     const bytes=execFileSync('python3',[fileURLToPath(new URL('./check-desk-export.py',import.meta.url)),copy,'--scanner'],{maxBuffer:8*1024*1024});
     state=deserialize(bytes);
+    const index=JSON.parse(execFileSync('python3',[fileURLToPath(new URL('./check-desk-export.py',import.meta.url)),copy,'--paper-summary'],{maxBuffer:8*1024*1024}));
+    const records=index.rows.map(encoded=>deserialize(Buffer.from(encoded,'base64')));
+    if(records.length!==Math.min(index.total,100))throw Error('LEDGER_PAGE_INCOMPLETE');
+    const counts=rows=>{const stats=statistics(rows);return {records:rows.length,entries:stats.paperEntries,settled:stats.sampleSize,unresolved:stats.unresolved,open:stats.open};};
+    paper={total:index.total,inspected:records.length,complete:records.length===index.total,byAsset:{},realFillsVerified:false};
+    for(const symbol of ['BTC','ZEC']){
+      const own=records.filter(row=>row.plan?.asset===symbol);
+      paper.byAsset[symbol]={...counts(own),byModel:Object.fromEntries(ids.map(id=>[id,counts(own.filter(row=>row.plan.model===id))]))};
+    }
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
   const checked=Date.parse(state.checkedAt),age=Date.now()-checked;
   if(!(checked>=Date.parse(live.deployedAt)&&age>=0&&age<=180000))throw Error('OBSERVATION_NOT_FRESH');
@@ -70,7 +80,7 @@ async function sample(){
     (row.kind!=="CONTROL"||(row.stage==="AUTONOMOUS_NOTICE"&&row.eventId?.startsWith("DESK:")))
   ).map(({kind,stage,completedAt})=>({kind,stage,completedAt})):null;
   const minute=(Math.floor(checked/60000)+480)%1440;
-  return {naturalReceipts,activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
+  return {paper,naturalReceipts,activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
 }
 async function publicContext(){
  const news=await requestJson(fetch,config.origin+'/?view=news');

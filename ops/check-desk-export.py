@@ -1,4 +1,5 @@
 """Check an isolated copy of the exported SQLite database, including its WAL."""
+import base64
 import json
 import shutil
 import sqlite3
@@ -8,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 
-def inspect(archive, scanner=False):
+def inspect(archive, scanner=False, paper=False):
     with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(archive) as bundle:
         names = bundle.namelist()
         if (len(set(names)) != len(names) or "main.sqlite" not in names
@@ -24,6 +25,11 @@ def inspect(archive, scanner=False):
                 raise ValueError("SQLite integrity check failed")
             if not db.execute('SELECT 1 FROM _cf_KV LIMIT 1').fetchone():
                 raise ValueError("Empty owner state")
+            if paper:
+                sql = " FROM _cf_KV WHERE CAST(key AS TEXT) GLOB 'desk:v2:journal:*'"
+                total = db.execute("SELECT count(*)" + sql).fetchone()[0]
+                latest = db.execute("SELECT value" + sql + " ORDER BY key DESC LIMIT 100")
+                return {"total": total, "rows": [base64.b64encode(row[0]).decode("ascii") for row in latest]}
             if scanner:
                 row = db.execute("SELECT value FROM _cf_KV WHERE CAST(key AS TEXT)=?", ("desk:v2:market-scanner",)).fetchone()
                 if row is None:
@@ -35,5 +41,7 @@ def inspect(archive, scanner=False):
 if __name__ == "__main__":
     if sys.argv[2:] == ["--scanner"]:
         sys.stdout.buffer.write(inspect(sys.argv[1], scanner=True))
+    elif sys.argv[2:] == ["--paper-summary"]:
+        print(json.dumps(inspect(sys.argv[1], paper=True)))
     else:
         print(json.dumps(inspect(sys.argv[1])))
