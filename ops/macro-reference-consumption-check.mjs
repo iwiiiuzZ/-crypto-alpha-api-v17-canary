@@ -12,7 +12,7 @@ export function reconcileMacroReferences(context,status,{now=Date.now(),build=R5
   const fetched=Date.parse(source?.fetchedAt),at=Date.parse(consumed?.fetchedAt),consumerAt=Date.parse(receipt?.consumedAt);
   const maxAge=id.includes('OPTIONS')?180000:source?.transport==='AUTHENTICATED_GITHUB_OFFICIAL_REFERENCE_RELAY'?1200000:43200000;
   const fresh=Number.isFinite(fetched)&&now-fetched>=-5000&&now-fetched<=maxAge;
-  const passed=source?.status==='ok'&&fresh&&consumed?.status==='ok'&&Number.isFinite(at)&&at>=fetched&&Number.isFinite(consumerAt)&&consumerAt>=at&&now-consumerAt>=-5000&&now-consumerAt<=180000&&consumed?.transport===source?.transport;
+  const passed=source?.status==='ok'&&fresh&&consumed?.status==='ok'&&Number.isFinite(at)&&at===fetched&&Number.isFinite(consumerAt)&&consumerAt>=at&&now-consumerAt>=-5000&&now-consumerAt<=180000&&consumed?.transport===source?.transport;
   return {source:id,passed,fetchedAt:source?.fetchedAt||null,consumedFetchedAt:consumed?.fetchedAt||null,status:source?.status||'missing',transport:source?.transport||null,directHttpStatus:source?.directHttpStatus??null,dataAsOf:source?.data?.asOf||source?.data?.weekEnding||null};
  });
  const identity=status?.backendIdentity;

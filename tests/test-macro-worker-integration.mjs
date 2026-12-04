@@ -74,3 +74,7 @@ Object.assign(currentStatus.backendIdentity,{frontendBuild:currentBuild,stateOwn
 currentStatus.diagnostics.macroReferenceReceipts.sources=currentStatus.diagnostics.macroReferenceReceipts.sources.filter(r=>filteredSources.some(s=>s.id===r.source));
 assert.equal(reconcileMacroReferences({sources:filteredSources},currentStatus,{now:auditNow,build:currentBuild}).passed,true);
 assert.equal(reconcileMacroReferences(context,currentStatus,{now:auditNow,build:currentBuild}).passed,false);
+
+const newerBatch=structuredClone(currentStatus);
+newerBatch.diagnostics.macroReferenceReceipts.sources[0].fetchedAt=new Date(auditNow).toISOString();
+assert.equal(reconcileMacroReferences({sources:filteredSources},newerBatch,{now:auditNow,build:currentBuild}).passed,false);

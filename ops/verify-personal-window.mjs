@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {deserialize} from 'node:v8';
 import {setTimeout as delay} from 'node:timers/promises';
+import {reconcileMacroReferences} from './macro-reference-consumption-check.mjs';
 import {cloudflareSnapshot,requestJson} from './diagnostics.mjs';
 
 const read=file=>JSON.parse(fs.readFileSync(new URL(file,import.meta.url)));
@@ -82,6 +83,10 @@ async function publicContext(){
  const sameVersionBatch=treasury?.status==='ok'&&consumer?.status==='ok'&&consumer.fetchedAt===treasury.fetchedAt&&
    Date.parse(treasury.fetchedAt)>=Date.parse(second.deployedAt)&&Date.parse(consumedAt)>=Date.parse(treasury.fetchedAt);
 
+ const references=reconcileMacroReferences(news.newsContext?.macroReferences,status,{build:manifest.build});
+ const sameDeployment=Date.parse(references.consumedAt)>=Date.parse(second.deployedAt);
+ const macroBatch={...references,sameDeployment,passed:references.passed&&sameDeployment};
+ console.log(JSON.stringify({scope:'official macro reference consumption',build:manifest.build,macroBatch}));
  return {sameVersionBatch,consumedAt:consumedAt??null,source:treasury?.sourceProvenance??null,status:treasury?.status??null,http:treasury?.httpStatus??null,fetchedAt:treasury?.fetchedAt??null,
    lastAttempt:treasury?.lastAttemptAt??null,retryAt:treasury?.nextAttemptAt??null,
    failureStage:treasury?.failureStage??null,reason:/^[A-Z0-9_]+$/.test(treasury?.reason)?treasury.reason:null,
