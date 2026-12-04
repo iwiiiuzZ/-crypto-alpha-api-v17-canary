@@ -1,5 +1,7 @@
 # 发布与回滚
 
+2026-12-04 13:25 现网 r14，前版身份见 ops/desk-r13-baseline.json。本次加密备份 15811813466 的保留期截至北京时间 12-11 13:17。 [同版发布证据](production-r14-20261204.json)
+
 2026-12-04 r13 上线前的加密备份为 15786495642。前版身份保存在 ops/desk-r12-baseline.json。 [生产证据](production-r13-20261204.json)
 
 2026-12-03 现网身份见 ops/desk-production-baseline.json，回滚前版身份见 ops/desk-r11-baseline.json。发布前加密备份编号 15724161209，含 WAL。 [同版本生产证据](production-r12-20261203.json)
