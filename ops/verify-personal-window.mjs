@@ -97,14 +97,20 @@ async function publicContext(){
  const news=await requestJson(fetch,config.origin+'/?view=news');
  if(news.build!==manifest.build)throw Error('NEWS_BUILD_MISMATCH');
  const treasury=news.newsContext?.sources?.US_TREASURY_YIELD_DAILY;
- const status=await requestJson(fetch,config.origin+'/scanner/status',{authorization:'Bearer '+process.env.SCANNER_TOKEN});
- if(status.build!==manifest.build||status.backendIdentity?.matched!==true||!status.diagnostics?.stateReadSucceeded)throw Error('NEWS_OWNER_MISMATCH');
+ // Keep the observed public batch fixed while the minute scanner consumes it.
+ let status,references;
+ for(let attempt=0;attempt<6;attempt++){
+   if(attempt)await delay(12000);
+   status=await requestJson(fetch,config.origin+'/scanner/status',{authorization:'Bearer '+process.env.SCANNER_TOKEN});
+   if(status.build!==manifest.build||status.backendIdentity?.matched!==true||!status.diagnostics?.stateReadSucceeded)throw Error('NEWS_OWNER_MISMATCH');
+   references=reconcileMacroReferences(news.newsContext?.macroReferences,status,{build:manifest.build});
+   if(references.passed&&status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY?.fetchedAt===treasury?.fetchedAt)break;
+ }
  const consumer=status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY;
  const consumedAt=status.diagnostics.newsConsumption?.consumedAt;
  const sameVersionBatch=treasury?.status==='ok'&&consumer?.status==='ok'&&consumer.fetchedAt===treasury.fetchedAt&&
    Date.parse(treasury.fetchedAt)>=Date.parse(second.deployedAt)&&Date.parse(consumedAt)>=Date.parse(treasury.fetchedAt);
 
- const references=reconcileMacroReferences(news.newsContext?.macroReferences,status,{build:manifest.build});
  const sameDeployment=Date.parse(references.consumedAt)>=Date.parse(second.deployedAt);
  const macroBatch={...references,sameDeployment,passed:references.passed&&sameDeployment};
  console.log(JSON.stringify({scope:'official macro reference consumption',build:manifest.build,macroBatch}));
