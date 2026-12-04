@@ -100,19 +100,29 @@ async function publicContext(){
  if(news.build!==manifest.build)throw Error('NEWS_BUILD_MISMATCH');
  const treasury=news.newsContext?.sources?.US_TREASURY_YIELD_DAILY;
  // Keep the observed public batch fixed while the minute scanner consumes it.
- let status,references;
+ let status,references,bls;
  for(let attempt=0;attempt<6;attempt++){
    if(attempt)await delay(12000);
    status=await requestJson(fetch,config.origin+'/scanner/status',{authorization:'Bearer '+process.env.SCANNER_TOKEN});
    if(status.build!==manifest.build||status.backendIdentity?.matched!==true||!status.diagnostics?.stateReadSucceeded)throw Error('NEWS_OWNER_MISMATCH');
    references=reconcileMacroReferences(news.newsContext?.macroReferences,status,{build:manifest.build});
-   if(references.passed&&status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY?.fetchedAt===treasury?.fetchedAt)break;
+   const consumed=Date.parse(status.diagnostics.newsConsumption?.consumedAt);
+   bls=['BLS_CPI','BLS_PPI','BLS_EMPLOYMENT','BLS_CALENDAR'].map(id=>{
+     const row=news.newsContext?.sources?.[id],receipt=status.diagnostics.newsSourceReceipts?.[id];
+     const at=Date.parse(row?.fetchedAt),age=Date.now()-at;
+     const matched=row?.status==='ok'&&receipt?.status==='ok'&&receipt.fetchedAt===row.fetchedAt
+       &&row.sourceProvenance==='AUTHORIZED_GITHUB_ACTIONS_BLS_RELAY_DELAYED'&&at>=Date.parse(second.deployedAt)
+       &&consumed>=at&&age>=0&&age<=1200000;
+     return {id,matched,observedAt:row?.fetchedAt??null,receiptAt:receipt?.fetchedAt??null,transport:row?.sourceProvenance??null};
+   });
+   if(bls.every(row=>row.matched)&&references.passed&&status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY?.fetchedAt===treasury?.fetchedAt)break;
  }
  const consumer=status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY;
  const consumedAt=status.diagnostics.newsConsumption?.consumedAt;
  const sameVersionBatch=treasury?.status==='ok'&&consumer?.status==='ok'&&consumer.fetchedAt===treasury.fetchedAt&&
    Date.parse(treasury.fetchedAt)>=Date.parse(second.deployedAt)&&Date.parse(consumedAt)>=Date.parse(treasury.fetchedAt);
 
+ console.log(JSON.stringify({scope:"four BLS relay batches",build:manifest.build,consumedAt,passed:bls.every(row=>row.matched),sources:bls}));
  const sameDeployment=Date.parse(references.consumedAt)>=Date.parse(second.deployedAt);
  const macroBatch={...references,sameDeployment,passed:references.passed&&sameDeployment};
  console.log(JSON.stringify({scope:'official macro reference consumption',build:manifest.build,macroBatch}));
