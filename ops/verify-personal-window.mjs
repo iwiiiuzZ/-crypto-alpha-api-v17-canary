@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {deserialize} from 'node:v8';
 import {setTimeout as delay} from 'node:timers/promises';
+import {auditPaperSnapshot} from './audit-paper-snapshot.mjs';
 import {statistics} from '../modules/desk-autonomy.mjs';
 import {reconcileMacroReferences} from './macro-reference-consumption-check.mjs';
 import {cloudflareSnapshot,requestJson} from './diagnostics.mjs';
@@ -50,6 +51,7 @@ async function sample(){
       pendingAlerts:pending.length,pendingEthAlerts:ethAlerts,scope:'Desk watch list and pending desk alert queue only'};
     const counts=rows=>{const stats=statistics(rows);return {records:rows.length,entries:stats.paperEntries,settled:stats.sampleSize,unresolved:stats.unresolved,open:stats.open,targetExits:stats.targetExits,stopExits:stats.stopExits,timeExits:stats.timeExits,netExpectancyR:stats.netExpectancyR,maxDrawdownR:stats.sampleSize?stats.maxDrawdownR:null,winRate:stats.winRate};};
     paper={total:index.total,inspected:records.length,complete:records.length===index.total,byAsset:{},realFillsVerified:false};
+    if(paper.complete)paper.replayedHandler=await auditPaperSnapshot(records,manifest);
     for(const symbol of ['BTC','ZEC']){
       const own=records.filter(row=>row.plan?.asset===symbol);
       paper.byAsset[symbol]={...counts(own),byModel:Object.fromEntries(ids.map(id=>[id,counts(own.filter(row=>row.plan.model===id))]))};
