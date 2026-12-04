@@ -34,9 +34,9 @@ async function sample(){
     fs.writeFileSync(copy,Buffer.from(await response.arrayBuffer()),{mode:0o600});
     const bytes=execFileSync('python3',[fileURLToPath(new URL('./check-desk-export.py',import.meta.url)),copy,'--scanner'],{maxBuffer:8*1024*1024});
     state=deserialize(bytes);
-    const index=JSON.parse(execFileSync('python3',[fileURLToPath(new URL('./check-desk-export.py',import.meta.url)),copy,'--paper-summary'],{maxBuffer:8*1024*1024}));
+    const index=JSON.parse(execFileSync('python3',[fileURLToPath(new URL('./check-desk-export.py',import.meta.url)),copy,'--paper-summary'],{maxBuffer:32*1024*1024}));
     const records=index.rows.map(encoded=>deserialize(Buffer.from(encoded,'base64')));
-    if(records.length!==Math.min(index.total,100))throw Error('LEDGER_PAGE_INCOMPLETE');
+    if(records.length!==Math.min(index.total,index.limit))throw Error('LEDGER_PAGE_INCOMPLETE');
     const decodeList=encoded=>{
       if(encoded===null)return [];
       const value=deserialize(Buffer.from(encoded,'base64'));
@@ -48,7 +48,7 @@ async function sample(){
     const ethAlerts=pending.filter(row=>/(?:^|[^A-Z])ETH(?:USDT|[^A-Z]|$)|以太坊/i.test(row.id+' '+row.title)).length;
     retirement={watches:watches.length,ethWatches:watches.filter(row=>row.plan?.asset==='ETH').length,
       pendingAlerts:pending.length,pendingEthAlerts:ethAlerts,scope:'Desk watch list and pending desk alert queue only'};
-    const counts=rows=>{const stats=statistics(rows);return {records:rows.length,entries:stats.paperEntries,settled:stats.sampleSize,unresolved:stats.unresolved,open:stats.open};};
+    const counts=rows=>{const stats=statistics(rows);return {records:rows.length,entries:stats.paperEntries,settled:stats.sampleSize,unresolved:stats.unresolved,open:stats.open,targetExits:stats.targetExits,stopExits:stats.stopExits,timeExits:stats.timeExits,netExpectancyR:stats.netExpectancyR,maxDrawdownR:stats.sampleSize?stats.maxDrawdownR:null,winRate:stats.winRate};};
     paper={total:index.total,inspected:records.length,complete:records.length===index.total,byAsset:{},realFillsVerified:false};
     for(const symbol of ['BTC','ZEC']){
       const own=records.filter(row=>row.plan?.asset===symbol);
