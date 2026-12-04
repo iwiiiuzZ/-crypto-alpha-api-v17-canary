@@ -1,0 +1,43 @@
+{
+  "run": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47229644041/job/144693954144",
+  "releaseCommit": "16ef9672f65213e2ca910918ed958744551f5c05",
+  "source": "d686197ab527236dc90ed82616312afbcd399dee",
+  "backupArtifact": 15786495642,
+  "postflight": {
+    "stage": "desk-postflight",
+    "build": "crypto-alpha-worker-v27.6.3-desk-dual-r13",
+    "deploymentId": "7d618ceb-efa4-4b49-91c0-d40cf4f76362",
+    "versionId": "affc91f7-701e-423b-a5b7-d2ace14080fc",
+    "namespaceFingerprint": "aedfbcd14cd1",
+    "twoModelSets": true,
+    "liquidityRechecksFresh": true,
+    "capturedAt": "2026-12-03T23:51:28.116Z",
+    "assets": {
+      "BTC": {
+        "ready": false,
+        "quoteReady": false,
+        "quoteIndependent": false,
+        "last": null,
+        "tradeAt": null,
+        "bid": null,
+        "ask": null,
+        "bookAt": null,
+        "liquidityPassed": false,
+        "liquidityCheckedAt": "2026-12-03T23:51:28.061Z"
+      },
+      "ZEC": {
+        "ready": false,
+        "quoteReady": false,
+        "quoteIndependent": false,
+        "last": null,
+        "tradeAt": null,
+        "bid": null,
+        "ask": null,
+        "bookAt": null,
+        "liquidityPassed": false,
+        "liquidityCheckedAt": "2026-12-03T23:51:28.116Z"
+      }
+    },
+    "phoneReceiptVerified": false
+  }
+}

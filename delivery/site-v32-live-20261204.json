@@ -1,0 +1,15 @@
+{
+  "checkedAt": "2026-12-03T23:43:49Z",
+  "site": {
+    "version": 32,
+    "status": "active",
+    "live": "https://market-desk-cn.darkboard1.chatgpt.site"
+  },
+  "source": "683d5edb3105c1ae6d05806c33e057700e72544c",
+  "route": "/#rules",
+  "observation": "线上浏览器点击“查看日内策略 DT01–DT05”，后台监控与计划成绩加载。两币各五项，均显示等待完整收盘数据及同向4H/1H结构。页面显示四所实时，未逐所独立核验。",
+  "lastScanBeijing": "2026-12-04 07:43:27.401",
+  "intervalSeconds": 60,
+  "paperLedgerView": true,
+  "sourceScope": "同版本网站桌面联动，未核验手机实机、真实成交凭证或盈亏指标准确性。"
+}

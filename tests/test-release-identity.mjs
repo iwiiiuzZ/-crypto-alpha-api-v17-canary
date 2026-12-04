@@ -45,7 +45,7 @@ if(manifest.status==='CANDIDATE_NOT_DEPLOYED' && build.includes('-desk-dual-')){
 if (manifest.status === 'DEPLOYED_AWAITING_OPERATIONAL_VERIFICATION') {
  const read = name => JSON.parse(fs.readFileSync(new URL('../ops/' + name, import.meta.url), 'utf8'));
  const live = read('desk-production-baseline.json');
- const prior = read('desk-r11-baseline.json');
+ const prior = read('desk-r12-baseline.json');
  const staged = read('desk-staged-version.json');
  assert.equal(live.build, build);
  assert.equal(live.sourceGitBlobSha, gitBlob);

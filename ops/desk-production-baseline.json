@@ -1,18 +1,18 @@
 {
   "status": "VERIFIED_PHYSICAL_DEPLOYMENT",
-  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r12",
+  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r13",
   "apiVersion": "7.6.0",
   "stateOwnerContract": "owner-local-dispatch-v1",
-  "sourceGitBlobSha": "02fca181e5700d57c1a13326ede0b30ea1a9ef35",
-  "deploymentId": "bcd5a77b-c06a-4abe-a7f4-78827087a622",
-  "versionId": "825cdbbb-0f69-49a3-8d5e-3047569cb7b1",
+  "sourceGitBlobSha": "d686197ab527236dc90ed82616312afbcd399dee",
+  "deploymentId": "7d618ceb-efa4-4b49-91c0-d40cf4f76362",
+  "versionId": "affc91f7-701e-423b-a5b7-d2ace14080fc",
   "namespaceFingerprint": "aedfbcd14cd1",
-  "autonomousWindowPassed": true,
+  "autonomousWindowPassed": false,
   "requiredNewsCoveragePassed": false,
   "blsFourSourceConsumptionVerified": false,
-  "verifiedAt": "2026-12-03T13:24:54.895Z",
+  "verifiedAt": "2026-12-03T23:51:28.116Z",
   "finalDeliveryAccepted": false,
   "deviceReceiptVerified": false,
-  "scope": "PHYSICAL_IDENTITY_TWO_MODEL_SCANS_AND_SAMPLED_OPERATIONAL_WINDOW",
-  "runUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47113589093/job/144278509693"
+  "scope": "PHYSICAL_DEPLOYMENT_AND_AUTHENTICATED_POSTFLIGHT",
+  "runUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47229644041/job/144693954144"
 }
