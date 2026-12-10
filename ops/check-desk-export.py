@@ -1,6 +1,7 @@
 """Check an isolated copy of the exported SQLite database, including its WAL."""
 import base64
 import json
+import re
 import shutil
 import sqlite3
 import sys
@@ -18,7 +19,9 @@ def inspect(archive, scanner=False, paper=False):
                 or set(names) - {"main.sqlite", "main.sqlite-wal"}):
             raise ValueError(f"EXPORT_LAYOUT_INVALID members={len(names)} sqlite={'main.sqlite' in names} "
                              f"wal={'main.sqlite-wal' in names} shm={'main.sqlite-shm' in names} "
-                             f"duplicates={len(names) != len(set(names))}")
+                             f"duplicates={len(names) != len(set(names))} extras=" + str([
+                                (n if re.fullmatch(r"[a-zA-Z_.-]{1,48}", n) else "[unrecognized path]", bundle.getinfo(n).file_size)
+                                for n in names if n not in {"main.sqlite", "main.sqlite-wal"}][:6]))
         for name in names:
             with bundle.open(name) as source, (Path(temp) / name).open("xb") as target:
                 shutil.copyfileobj(source, target)
