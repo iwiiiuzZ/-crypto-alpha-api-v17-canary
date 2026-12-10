@@ -20,9 +20,13 @@ const ns=settings.result?.bindings?.find(b=>b.name===config.stateBinding)?.names
 if(!ns||createHash('sha256').update(ns).digest('hex').slice(0,12)!=='aedfbcd14cd1')throw Error('WRONG_OWNER_NAMESPACE');
 const queryUrl=base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/export?durable_object_name=crypto-alpha-primary&jurisdiction=none';
 const ids=['DT01','DT02','DT03','DT04','DT05'];
-async function sample(){
+async function servingDeployment(){
   const live=await cloudflareSnapshot(fetch,config,token);
   if(!live.bindingMatches||!live.singleVersion||live.versions[0].id!==receipt.candidateVersion)throw Error('CANDIDATE_NOT_SERVING');
+  return live;
+}
+async function sample(){
+  const live=await servingDeployment();
   const status=await requestJson(fetch,config.origin+'/scanner/status',{authorization:'Bearer '+process.env.SCANNER_TOKEN});
   if(status.build!==manifest.build||status.backendIdentity?.stateOwnerBuild!==manifest.build||
      status.backendIdentity?.matched!==true||status.diagnostics?.stateReadSucceeded!==true)throw Error('OWNER_BUILD_MISMATCH');
@@ -95,7 +99,7 @@ async function sample(){
   const minute=(Math.floor(checked/60000)+480)%1440;
   return {paper,retirement,naturalReceipts,activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
 }
-async function publicContext(){
+async function publicContext(live){
  const news=await requestJson(fetch,config.origin+'/?view=news');
  if(news.build!==manifest.build)throw Error('NEWS_BUILD_MISMATCH');
  const treasury=news.newsContext?.sources?.US_TREASURY_YIELD_DAILY;
@@ -111,7 +115,7 @@ async function publicContext(){
      const row=news.newsContext?.sources?.[id],receipt=status.diagnostics.newsSourceReceipts?.[id];
      const at=Date.parse(row?.fetchedAt),age=Date.now()-at;
      const matched=row?.status==='ok'&&receipt?.status==='ok'&&receipt.fetchedAt===row.fetchedAt
-       &&row.sourceProvenance==='AUTHORIZED_GITHUB_ACTIONS_BLS_RELAY_DELAYED'&&at>=Date.parse(second.deployedAt)
+       &&row.sourceProvenance==='AUTHORIZED_GITHUB_ACTIONS_BLS_RELAY_DELAYED'&&at>=Date.parse(live.deployedAt)
        &&consumed>=at&&age>=0&&age<=1200000;
      return {id,matched,observedAt:row?.fetchedAt??null,receiptAt:receipt?.fetchedAt??null,transport:row?.sourceProvenance??null};
    });
@@ -120,10 +124,12 @@ async function publicContext(){
  const consumer=status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY;
  const consumedAt=status.diagnostics.newsConsumption?.consumedAt;
  const sameVersionBatch=treasury?.status==='ok'&&consumer?.status==='ok'&&consumer.fetchedAt===treasury.fetchedAt&&
-   Date.parse(treasury.fetchedAt)>=Date.parse(second.deployedAt)&&Date.parse(consumedAt)>=Date.parse(treasury.fetchedAt);
+   Date.parse(treasury.fetchedAt)>=Date.parse(live.deployedAt)&&Date.parse(consumedAt)>=Date.parse(treasury.fetchedAt);
 
- console.log(JSON.stringify({scope:"four BLS relay batches",build:manifest.build,consumedAt,passed:bls.every(row=>row.matched),sources:bls}));
- const sameDeployment=Date.parse(references.consumedAt)>=Date.parse(second.deployedAt);
+ const after=await servingDeployment();
+ if(after.deploymentId!==live.deploymentId)throw Error("DEPLOYMENT_CHANGED_DURING_NEWS_AUDIT");
+ console.log(JSON.stringify({scope:"four BLS relay batches",deploymentId:live.deploymentId,build:manifest.build,consumedAt,passed:bls.every(row=>row.matched),sources:bls}));
+ const sameDeployment=Date.parse(references.consumedAt)>=Date.parse(live.deployedAt);
  const macroBatch={...references,sameDeployment,passed:references.passed&&sameDeployment};
  console.log(JSON.stringify({scope:'official macro reference consumption',build:manifest.build,macroBatch}));
  return {sameVersionBatch,consumedAt:consumedAt??null,source:treasury?.sourceProvenance??null,status:treasury?.status??null,http:treasury?.httpStatus??null,fetchedAt:treasury?.fetchedAt??null,
@@ -131,8 +137,9 @@ async function publicContext(){
    failureStage:treasury?.failureStage??null,reason:/^[A-Z0-9_]+$/.test(treasury?.reason)?treasury.reason:null,
    asOf:news.newsContext?.treasuryDaily?.asOf??null};
 }
+const live=await servingDeployment();
+console.log(JSON.stringify({scope:'official daily Treasury production read',deploymentId:live.deploymentId,build:manifest.build,treasury:await publicContext(live)}));
 const first=await sample();await delay(65000);const second=await sample();
 if(first.deploymentId!==second.deploymentId||Date.parse(second.checkedAt)<=Date.parse(first.checkedAt))throw Error('AUTONOMOUS_PROGRESS_NOT_PROVEN');
 console.log(JSON.stringify({scope:'observed model scans only',build:manifest.build,first,second}));
 
-console.log(JSON.stringify({scope:'official daily Treasury production read',build:manifest.build,treasury:await publicContext()}));

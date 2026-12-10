@@ -12,9 +12,13 @@ from pathlib import Path
 def inspect(archive, scanner=False, paper=False):
     with tempfile.TemporaryDirectory() as temp, zipfile.ZipFile(archive) as bundle:
         names = bundle.namelist()
+        if "INCOMPLETE.txt" in names:
+            raise ValueError("EXPORT_PROVIDER_INCOMPLETE")
         if (len(set(names)) != len(names) or "main.sqlite" not in names
                 or set(names) - {"main.sqlite", "main.sqlite-wal"}):
-            raise ValueError("Unexpected or incomplete export")
+            raise ValueError(f"EXPORT_LAYOUT_INVALID members={len(names)} sqlite={'main.sqlite' in names} "
+                             f"wal={'main.sqlite-wal' in names} shm={'main.sqlite-shm' in names} "
+                             f"duplicates={len(names) != len(set(names))}")
         for name in names:
             with bundle.open(name) as source, (Path(temp) / name).open("xb") as target:
                 shutil.copyfileobj(source, target)
