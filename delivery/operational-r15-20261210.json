@@ -1,0 +1,473 @@
+{
+  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+  "physical": "f4cf27c0-a8e5-41b7-8e02-38f7b978b81c",
+  "deployment": "7a25439f-bdc6-4062-8f12-50421487816b",
+  "website": {
+    "version": 32,
+    "source": "683d5edb3105c1ae6d05806c33e057700e72544c",
+    "deployment": "appgdep_6b10fbf73fb081918654856a2f5fa9c5",
+    "desktop": {
+      "page": "记录与复盘",
+      "refreshedScannerAt": "2026-12-10T23:27:27.578+08:00",
+      "modelsPerAsset": 5,
+      "closedCandleTimeframes": [
+        "15m",
+        "1h",
+        "4h"
+      ],
+      "settledPaper": 0,
+      "uncertainPaper": 5,
+      "authenticatedLedgerStatus": "尚未连接欧易只读账户"
+    },
+    "mobileHttp": {
+      "homepage": 200,
+      "viewport": true,
+      "models": [
+        "DT01",
+        "DT02",
+        "DT03",
+        "DT04",
+        "DT05"
+      ],
+      "serviceIdentityVerifiedFills": 401,
+      "deviceInteractionVerified": false
+    },
+    "missingPrivateBindings": [
+      "OKX_LEDGER_OWNER",
+      "OKX_READ_KEY",
+      "OKX_READ_SECRET",
+      "OKX_READ_PASSPHRASE"
+    ]
+  },
+  "dec10": {
+    "news": [
+      {
+        "scope": "four BLS relay batches",
+        "deploymentId": "7a25439f-bdc6-4062-8f12-50421487816b",
+        "build": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+        "consumedAt": "2026-12-10T15:27:25.652Z",
+        "passed": false,
+        "consumedAllCurrent": true,
+        "sources": [
+          {
+            "id": "BLS_CPI",
+            "matched": false,
+            "current": true,
+            "observedAt": "2026-12-10T15:22:22.795Z",
+            "receiptAt": "2026-12-10T15:22:22.795Z",
+            "transport": "DIRECT_FETCH"
+          },
+          {
+            "id": "BLS_PPI",
+            "matched": false,
+            "current": true,
+            "observedAt": "2026-12-10T15:22:22.807Z",
+            "receiptAt": "2026-12-10T15:22:22.807Z",
+            "transport": "DIRECT_FETCH"
+          },
+          {
+            "id": "BLS_EMPLOYMENT",
+            "matched": false,
+            "current": true,
+            "observedAt": "2026-12-10T15:22:22.822Z",
+            "receiptAt": "2026-12-10T15:22:22.822Z",
+            "transport": "DIRECT_FETCH"
+          },
+          {
+            "id": "BLS_CALENDAR",
+            "matched": false,
+            "current": true,
+            "observedAt": "2026-12-10T15:23:26.209Z",
+            "receiptAt": "2026-12-10T15:23:26.209Z",
+            "transport": "DIRECT_FETCH"
+          }
+        ]
+      },
+      {
+        "scope": "official macro reference consumption",
+        "build": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+        "macroBatch": {
+          "passed": true,
+          "matched": true,
+          "build": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+          "generatedAt": "2026-12-10T15:27:55.249Z",
+          "consumedAt": "2026-12-10T15:27:25.652Z",
+          "sources": [
+            {
+              "source": "US_INITIAL_CLAIMS",
+              "passed": true,
+              "fetchedAt": "2026-12-10T12:15:24.584Z",
+              "consumedFetchedAt": "2026-12-10T12:15:24.584Z",
+              "status": "ok",
+              "transport": "DIRECT",
+              "directHttpStatus": null,
+              "dataAsOf": "2026-11-28"
+            },
+            {
+              "source": "US_CONTINUED_CLAIMS",
+              "passed": true,
+              "fetchedAt": "2026-12-10T12:15:24.829Z",
+              "consumedFetchedAt": "2026-12-10T12:15:24.829Z",
+              "status": "ok",
+              "transport": "DIRECT",
+              "directHttpStatus": null,
+              "dataAsOf": "2026-11-21"
+            },
+            {
+              "source": "IBIT_HOLDINGS",
+              "passed": true,
+              "fetchedAt": "2026-12-10T13:52:28.068Z",
+              "consumedFetchedAt": "2026-12-10T13:52:28.068Z",
+              "status": "ok",
+              "transport": "DIRECT",
+              "directHttpStatus": null,
+              "dataAsOf": "2026-12-08"
+            },
+            {
+              "source": "OKX_BTC_OPTIONS",
+              "passed": true,
+              "fetchedAt": "2026-12-10T15:26:24.111Z",
+              "consumedFetchedAt": "2026-12-10T15:26:24.111Z",
+              "status": "ok",
+              "transport": "DIRECT",
+              "directHttpStatus": null,
+              "dataAsOf": "2026-12-10T15:26:24.049Z"
+            }
+          ],
+          "dxy": {
+            "status": "NO_AUTHORIZED_REALTIME_SOURCE_CONNECTED"
+          },
+          "scope": "ACTUAL_CACHED_REFERENCE_BATCH_CONSUMPTION_NOT_PROFIT_OR_NEW_TRADE_SIGNAL",
+          "sameDeployment": true
+        }
+      },
+      {
+        "scope": "official daily Treasury production read",
+        "deploymentId": "7a25439f-bdc6-4062-8f12-50421487816b",
+        "build": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+        "treasury": {
+          "sameVersionBatch": true,
+          "consumedAt": "2026-12-10T15:27:25.652Z",
+          "source": "OFFICIAL_TREASURY_MONTHLY_CSV",
+          "status": "ok",
+          "http": 200,
+          "fetchedAt": "2026-12-10T11:02:25.169Z",
+          "lastAttempt": "2026-12-10T11:02:25.012Z",
+          "retryAt": null,
+          "failureStage": null,
+          "reason": null,
+          "asOf": "2026-12-09"
+        }
+      }
+    ],
+    "job": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/48580408717/job/149272270177"
+  },
+  "dec05": {
+    "dates": [
+      "2026-12-04T16:33:26.612Z",
+      "2026-12-04T16:35:27.335Z"
+    ],
+    "paper": {
+      "total": 1146,
+      "inspected": 1146,
+      "complete": true,
+      "byAsset": {
+        "BTC": {
+          "records": 412,
+          "entries": 4,
+          "settled": 0,
+          "unresolved": 4,
+          "open": 0,
+          "targetExits": 0,
+          "stopExits": 0,
+          "timeExits": 0,
+          "netExpectancyR": null,
+          "maxDrawdownR": null,
+          "winRate": null,
+          "byModel": {
+            "DT01": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT02": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT03": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT04": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT05": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            }
+          }
+        },
+        "ZEC": {
+          "records": 11,
+          "entries": 0,
+          "settled": 0,
+          "unresolved": 0,
+          "open": 0,
+          "targetExits": 0,
+          "stopExits": 0,
+          "timeExits": 0,
+          "netExpectancyR": null,
+          "maxDrawdownR": null,
+          "winRate": null,
+          "byModel": {
+            "DT01": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT02": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT03": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT04": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            },
+            "DT05": {
+              "records": 0,
+              "entries": 0,
+              "settled": 0,
+              "unresolved": 0,
+              "open": 0,
+              "targetExits": 0,
+              "stopExits": 0,
+              "timeExits": 0,
+              "netExpectancyR": null,
+              "maxDrawdownR": null,
+              "winRate": null
+            }
+          }
+        }
+      },
+      "realFillsVerified": false,
+      "replayedHandler": {
+        "sourceBlob": "60c79da4df30bfeb4cbd48aad0318961ef7a0274",
+        "records": 1146,
+        "supported": 423,
+        "archivedOtherOrUnknown": 723,
+        "resolvedPaperSamples": 0,
+        "winRate": null,
+        "netExpectancyR": null,
+        "scope": "Exact release ledger handler replayed on captured records; live website display and real fills require separate evidence"
+      }
+    },
+    "retirement": {
+      "watches": 49,
+      "ethWatches": 0,
+      "pendingAlerts": 0,
+      "pendingEthAlerts": 0,
+      "scope": "Desk watch list and pending desk alert queue only"
+    },
+    "naturalProviderReceipts": [
+      {
+        "kind": "CONTROL",
+        "stage": "AUTONOMOUS_NOTICE",
+        "completedAt": "2026-12-04T13:38:31.265Z"
+      },
+      {
+        "kind": "CONTROL",
+        "stage": "AUTONOMOUS_NOTICE",
+        "completedAt": "2026-12-04T14:53:29.800Z"
+      }
+    ],
+    "assessment": {
+      "gates": {
+        "observationWindow": true,
+        "versionIdentity": true,
+        "independentHealth": true,
+        "autonomousSamples": true,
+        "minuteScanner": true,
+        "newEightModelReview": false,
+        "newsConsumer": true
+      },
+      "operationalPassed": false,
+      "failedGates": [
+        "newEightModelReview"
+      ],
+      "limits": {
+        "coverage": "SAMPLED_WINDOW_NOT_LONG_TERM_STABILITY",
+        "latestNewsBatchConsumed": "NOT_INDEPENDENTLY_VERIFIED",
+        "pushRetryRecovery": "NOT_PROVEN_BY_EMPTY_QUEUES",
+        "deviceReceipt": "NOT_VERIFIED",
+        "tradingOpportunity": "NOT_INFERRED_FROM_SYSTEM_HEALTH"
+      }
+    },
+    "requiredNewsCoverage": {
+      "passed": false,
+      "rows": [
+        {
+          "source": "JIN10",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:34:26.750Z",
+          "current": true
+        },
+        {
+          "source": "BEA_RELEASES",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:33:24.605Z",
+          "current": true
+        },
+        {
+          "source": "BOJ_RELEASES",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:33:24.620Z",
+          "current": true
+        },
+        {
+          "source": "COINDESK",
+          "status": "unavailable",
+          "fetchedAt": "2026-12-04T16:22:24.183Z",
+          "current": false
+        },
+        {
+          "source": "FED_PRESS",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:33:24.339Z",
+          "current": true
+        },
+        {
+          "source": "FED_SPEECH",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:34:22.789Z",
+          "current": true
+        },
+        {
+          "source": "BLS_CPI",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:34:25.275Z",
+          "current": true
+        },
+        {
+          "source": "BLS_PPI",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:34:25.319Z",
+          "current": true
+        },
+        {
+          "source": "BLS_EMPLOYMENT",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:31:23.305Z",
+          "current": true
+        },
+        {
+          "source": "BLS_CALENDAR",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T16:22:22.918Z",
+          "current": true
+        },
+        {
+          "source": "US_TREASURY_YIELD_DAILY",
+          "status": "unavailable",
+          "fetchedAt": "2026-12-01T12:49:24.158Z",
+          "current": false
+        },
+        {
+          "source": "NYFED_CALENDAR",
+          "status": "ok",
+          "fetchedAt": "2026-12-04T15:52:24.479Z",
+          "current": true
+        }
+      ],
+      "scope": "REQUIRED_SOURCE_CONSUMPTION_AVAILABILITY_NOT_PUBLICATION_RECENCY_OR_PROFIT"
+    },
+    "scannerJob": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47377520154/job/145196449681",
+    "maintenanceJob": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/47377515319/job/145196429326"
+  },
+  "newBarkTestSent": false,
+  "realFundsActions": 0,
+  "finalAcceptance": false
+}

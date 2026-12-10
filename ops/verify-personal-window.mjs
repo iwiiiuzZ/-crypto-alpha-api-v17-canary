@@ -123,7 +123,7 @@ async function publicContext(live){
      const matched=Boolean(current&&row.sourceProvenance==='AUTHORIZED_GITHUB_ACTIONS_BLS_RELAY_DELAYED');
      return {id,matched,current:Boolean(current),observedAt:row?.fetchedAt??null,receiptAt:receipt?.fetchedAt??null,transport:row?.sourceProvenance??null};
    });
-   if(bls.every(row=>row.matched)&&references.passed&&status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY?.fetchedAt===treasury?.fetchedAt)break;
+   if(bls.every(row=>row.current)&&references.passed&&status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY?.fetchedAt===treasury?.fetchedAt)break;
  }
  const consumer=status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY;
  const consumedAt=status.diagnostics.newsConsumption?.consumedAt;
