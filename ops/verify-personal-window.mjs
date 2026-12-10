@@ -17,7 +17,11 @@ const token=process.env.CLOUDFLARE_API_TOKEN,headers={authorization:'Bearer '+to
 const base='https://api.cloudflare.com/client/v4/accounts/'+config.accountId+'/workers';
 const settings=await requestJson(fetch,base+'/scripts/'+config.worker+'/settings',headers);
 const ns=settings.result?.bindings?.find(b=>b.name===config.stateBinding)?.namespace_id;
-if(!ns||createHash('sha256').update(ns).digest('hex').slice(0,12)!=='aedfbcd14cd1')throw Error('WRONG_OWNER_NAMESPACE');
+const observedNamespace = ns && createHash('sha256').update(ns).digest('hex').slice(0,12);
+if(observedNamespace!=='aedfbcd14cd1'){
+  console.error(JSON.stringify({scope:'owner binding check',present:Boolean(ns),observedFingerprint:observedNamespace||null}));
+  throw Error('WRONG_OWNER_NAMESPACE');
+}
 const queryUrl=base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/export?durable_object_name=crypto-alpha-primary&jurisdiction=none';
 const ids=['DT01','DT02','DT03','DT04','DT05'];
 async function servingDeployment(){

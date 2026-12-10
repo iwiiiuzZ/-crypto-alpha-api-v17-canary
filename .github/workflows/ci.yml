@@ -16,6 +16,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
+      - run: python3 tests/test-desk-export.py
       - run: npm test
       - name: Package exact tested backend, evidence and recovery tools
         if: success() && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/integration/r5-freeze-candidate-20261031' || (github.event_name == 'pull_request' && github.head_ref == 'integration/r5-freeze-candidate-20261031'))
