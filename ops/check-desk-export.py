@@ -16,13 +16,22 @@ def inspect(archive, scanner=False, paper=False):
         if "INCOMPLETE.txt" in names:
             raise ValueError("EXPORT_PROVIDER_INCOMPLETE")
         if (len(set(names)) != len(names) or "main.sqlite" not in names
-                or set(names) - {"main.sqlite", "main.sqlite-wal"}):
+                or set(names) - {"main.sqlite", "main.sqlite-wal", "BOOKMARK.txt"}):
             raise ValueError(f"EXPORT_LAYOUT_INVALID members={len(names)} sqlite={'main.sqlite' in names} "
                              f"wal={'main.sqlite-wal' in names} shm={'main.sqlite-shm' in names} "
                              f"duplicates={len(names) != len(set(names))} extras=" + str([
                                 (n if re.fullmatch(r"[a-zA-Z_.-]{1,48}", n) else "[unrecognized path]", bundle.getinfo(n).file_size)
                                 for n in names if n not in {"main.sqlite", "main.sqlite-wal"}][:6]))
-        for name in names:
+        # The provider may include a point-in-time bookmark alongside the SQLite files.
+        # It is metadata only. Never use it to reconstruct or attest the database.
+        if "BOOKMARK.txt" in names:
+            bookmark = bundle.getinfo("BOOKMARK.txt")
+            if not 0 < bookmark.file_size <= 512:
+                raise ValueError("EXPORT_BOOKMARK_SIZE_INVALID")
+            bundle.read(bookmark).decode("ascii")
+        for name in ("main.sqlite", "main.sqlite-wal"):
+            if name not in names:
+                continue
             with bundle.open(name) as source, (Path(temp) / name).open("xb") as target:
                 shutil.copyfileobj(source, target)
         database = Path(temp) / "main.sqlite"
