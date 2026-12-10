@@ -22,7 +22,10 @@ const queryUrl=base+'/durable_objects/namespaces/'+encodeURIComponent(ns)+'/expo
 const ids=['DT01','DT02','DT03','DT04','DT05'];
 async function servingDeployment(){
   const live=await cloudflareSnapshot(fetch,config,token);
-  if(!live.bindingMatches||!live.singleVersion||live.versions[0].id!==receipt.candidateVersion)throw Error('CANDIDATE_NOT_SERVING');
+  if(!live.bindingMatches||!live.singleVersion||live.versions[0].id!==receipt.candidateVersion||live.binding.namespaceFingerprint!=='aedfbcd14cd1'){
+    console.error(JSON.stringify({scope:'observed production identity mismatch',deploymentId:live.deploymentId,deployedAt:live.deployedAt,versions:live.versions,bindingMatches:live.bindingMatches,namespaceFingerprint:live.binding.namespaceFingerprint}));
+    throw Error('CANDIDATE_NOT_SERVING');
+  }
   return live;
 }
 async function sample(){
@@ -114,10 +117,11 @@ async function publicContext(live){
    bls=['BLS_CPI','BLS_PPI','BLS_EMPLOYMENT','BLS_CALENDAR'].map(id=>{
      const row=news.newsContext?.sources?.[id],receipt=status.diagnostics.newsSourceReceipts?.[id];
      const at=Date.parse(row?.fetchedAt),age=Date.now()-at;
-     const matched=row?.status==='ok'&&receipt?.status==='ok'&&receipt.fetchedAt===row.fetchedAt
-       &&row.sourceProvenance==='AUTHORIZED_GITHUB_ACTIONS_BLS_RELAY_DELAYED'&&at>=Date.parse(live.deployedAt)
+     const current=row?.status==='ok'&&receipt?.status==='ok'&&receipt.fetchedAt===row.fetchedAt
+       &&at>=Date.parse(live.deployedAt)
        &&consumed>=at&&age>=0&&age<=1200000;
-     return {id,matched,observedAt:row?.fetchedAt??null,receiptAt:receipt?.fetchedAt??null,transport:row?.sourceProvenance??null};
+     const matched=Boolean(current&&row.sourceProvenance==='AUTHORIZED_GITHUB_ACTIONS_BLS_RELAY_DELAYED');
+     return {id,matched,current:Boolean(current),observedAt:row?.fetchedAt??null,receiptAt:receipt?.fetchedAt??null,transport:row?.sourceProvenance??null};
    });
    if(bls.every(row=>row.matched)&&references.passed&&status.diagnostics.newsSourceReceipts?.US_TREASURY_YIELD_DAILY?.fetchedAt===treasury?.fetchedAt)break;
  }
@@ -128,7 +132,7 @@ async function publicContext(live){
 
  const after=await servingDeployment();
  if(after.deploymentId!==live.deploymentId)throw Error("DEPLOYMENT_CHANGED_DURING_NEWS_AUDIT");
- console.log(JSON.stringify({scope:"four BLS relay batches",deploymentId:live.deploymentId,build:manifest.build,consumedAt,passed:bls.every(row=>row.matched),sources:bls}));
+ console.log(JSON.stringify({scope:"four BLS relay batches",deploymentId:live.deploymentId,build:manifest.build,consumedAt,passed:bls.every(row=>row.matched),consumedAllCurrent:bls.every(row=>row.current),sources:bls}));
  const sameDeployment=Date.parse(references.consumedAt)>=Date.parse(live.deployedAt);
  const macroBatch={...references,sameDeployment,passed:references.passed&&sameDeployment};
  console.log(JSON.stringify({scope:'official macro reference consumption',build:manifest.build,macroBatch}));
