@@ -8,5 +8,5 @@
   "status": "CANDIDATE_NOT_DEPLOYED",
   "collectorRef": "main",
   "wranglerSha256": "a3af225a010f4729e3657e378a1e363612d36d0f0082f7ede2224440cf44fdae",
-  "collectorSourceCommit": "3bb66820317139487c1b271a7c3c6b7a5c6f5584"
+  "collectorSourceCommit": "260283349cabaceed285840d35a54b9397489f0f"
 }
