@@ -9,11 +9,12 @@
   "namespaceFingerprint": "aedfbcd14cd1",
   "verifiedAt": "2026-12-11T00:44:24.334Z",
   "runUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/48682933111/job/149638210168",
-  "autonomousWindowPassed": false,
+  "autonomousWindowPassed": true,
   "requiredNewsCoveragePassed": false,
   "blsFourSourceConsumptionVerified": false,
   "latestObservedWindowPassed": false,
-  "latestObservedWindowUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/48682933134/job/149642624504",
+  "latestObservedWindowUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/48724232245/job/149777736482",
   "deviceReceiptVerified": false,
-  "finalDeliveryAccepted": false
+  "finalDeliveryAccepted": false,
+  "operationalSampleUrl": "https://github.com/iwiiiuzZ/-crypto-alpha-api-v17-canary/actions/runs/48724232245/job/149777736482"
 }
