@@ -1,0 +1,17 @@
+name: BTC and ZEC closed-month price replay
+on:
+  push:
+    branches: [ops/replay-2026-11]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: python3 ops/download-replay-month.py 2026-11 "$RUNNER_TEMP/candles"
+      - name: Replay five models with both cost assumptions
+        run: |
+          node ops/replay-personal-intraday.mjs "$RUNNER_TEMP/candles" > "$RUNNER_TEMP/replay.json"
+          python3 -c 'import json,os,pathlib; p=pathlib.Path(os.environ["RUNNER_TEMP"]); print(json.dumps({"scope":"monthly price replay","sources":json.loads((p/"candles/sources.json").read_text()),"result":json.loads((p/"replay.json").read_text())}))'
