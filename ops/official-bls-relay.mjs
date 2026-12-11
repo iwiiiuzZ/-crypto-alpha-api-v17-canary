@@ -22,6 +22,9 @@ const DESK_RELAY_BUILDS = [
 ];
 export function reviewedRelayTarget(expected, actual) {
  if (/^crypto-alpha-worker-v27\.6\.3-macro-r5[a-z]?$/.test(expected||'')) return actual===expected;
+ if(expected==='crypto-alpha-worker-v27.6.3-desk-dual-r16'){
+  return actual===expected || actual==='crypto-alpha-worker-v27.6.3-desk-dual-r15';
+ }
  if(expected==='crypto-alpha-worker-v27.6.3-desk-dual-r15'){
   return actual===expected || actual==='crypto-alpha-worker-v27.6.3-desk-dual-r14';
  }

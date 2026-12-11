@@ -79,7 +79,7 @@ function createDeskAiBridge() {
 }
 
 const DeskAiBridge=createDeskAiBridge();
-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r15";
+const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r16";
 const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
 const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
 const API_VERSION = "7.6.0";
@@ -298,13 +298,23 @@ async function recoverOkxTicker(owner,instId,initial,force=false) {
     coordinatedPublicEndpoint(owner,`/api/v5/market/books?instId=${encodeURIComponent(instId)}&sz=5`,policy,force),
   ]);
   let book=initialBook;
-  if(!book.rows?.[0]||!usableTimestamp(book.rows[0].ts,force?20:35)||!(finite(book.rows[0].bids?.[0]?.[0])>0)||!(finite(book.rows[0].asks?.[0]?.[0])>0)||finite(book.rows[0].bids?.[0]?.[0])>finite(book.rows[0].asks?.[0]?.[0]))
+  if((force && book.state!=="live")||!book.rows?.[0]||!usableTimestamp(book.rows[0].ts,force?20:35)||!(finite(book.rows[0].bids?.[0]?.[0])>0)||!(finite(book.rows[0].asks?.[0]?.[0])>0)||finite(book.rows[0].bids?.[0]?.[0])>finite(book.rows[0].asks?.[0]?.[0]))
     book=await coordinatedPublicEndpoint(owner,`/api/v5/market/books-full?instId=${encodeURIComponent(instId)}&sz=5`,policy,force);
-  const trade=trades.rows?.filter(r=>r.instId===instId).sort((a,b)=>Number(b.ts)-Number(a.ts))[0], b=book.rows?.[0];
+  const latestTrade = result => result.rows?.filter(r => r.instId===instId && finite(r.px)>0 && usableTimestamp(r.ts,force?20:35))
+    .sort((a,b)=>Number(b.ts)-Number(a.ts))[0];
+  let trade=latestTrade(trades), tradeSource=trades;
+  if(force && book.state==="live" && (!trade || trades.state!=="live")){
+    const history=await coordinatedPublicEndpoint(owner,`/api/v5/market/history-trades?instId=${encodeURIComponent(instId)}&limit=1`,policy,true);
+    if(history.state==="live"){
+      trade=latestTrade(history);
+      tradeSource=history;
+    }
+  }
+  const b=book.rows?.[0];
   if(trade&&b&&usableTimestamp(trade.ts,force?20:35)&&usableTimestamp(b.ts,force?20:35)
-    &&(!force||(trades.state==="live"&&book.state==="live"))) {
+    &&(!force||(tradeSource.state==="live"&&book.state==="live"))) {
     const row={instId,last:trade.px,bidPx:b.bids?.[0]?.[0],askPx:b.asks?.[0]?.[0],ts:String(Math.min(Number(trade.ts),Number(b.ts))),
-      _lastTradeTs:trade.ts,_bookTs:b.ts,_endpoint:"OKX_SWAP_TRADES_PLUS_BOOK",_sampleState:"live",_fallbackErrors:attempts};
+      _lastTradeTs:trade.ts,_bookTs:b.ts,_tradeEndpoint:tradeSource.endpoint,_bookEndpoint:book.endpoint,_endpoint:"OKX_SWAP_TRADES_PLUS_BOOK",_sampleState:"live",_fallbackErrors:attempts};
     if(tickerRowValid(row,force?20:35))return row;
   }
   // Retain a genuine fresh quote for analysis, never pretend it is a new double sample.

@@ -66,6 +66,41 @@ await test('all quote paths rate limited: no fabricated price, cooldown persists
  const f=fx();quoteFallback(f,{failAll:true});await assert.rejects(()=>f.t.coordinatedDirectQuote(f.owner,'ZECUSDT'));
  const n=f.calls.length;const owner=new f.t.ScannerState({storage:f.storage});await assert.rejects(()=>f.t.coordinatedDirectQuote(owner,'ZECUSDT'));assert.equal(f.calls.length,n);
 });
+for(const symbol of ['BTC','ZEC']){
+ await test(symbol+' recovers a genuine public trade while preserving the independent book clock',async()=>{
+  const f=fx(),instId=symbol+'-USDT-SWAP';
+  f.setHandler(u=>{
+   if(u.pathname.endsWith('/trades'))return rate();
+   if(u.pathname.endsWith('/history-trades'))return ok([{instId,px:'104',ts:String(f.now()-1200)}]);
+   if(u.pathname.endsWith('/books'))return ok([{bids:[['103.99','2']],asks:[['104.01','2']],ts:String(f.now()-300)}]);
+   return ok([]);
+  });
+  const result=await f.t.coordinatedDirectQuote(f.owner,symbol+'USDT');
+  assert.equal(result.ticker.last,'104');assert.equal(result.ticker._lastTradeTs,String(f.now()-1200));
+  assert.equal(result.ticker._bookTs,String(f.now()-300));assert.match(result.ticker._tradeEndpoint,/history-trades/);
+ });
+}
+for(const [name,instId,age] of [['expired','BTC-USDT-SWAP',21000],['wrong contract','ZEC-USDT-SWAP',0]]){
+ await test('reject '+name+' backup trade',async()=>{
+  const f=fx();
+  f.setHandler(u=>u.pathname.endsWith('/history-trades')?ok([{instId,px:'104',ts:String(f.now()-age)}])
+   :u.pathname.endsWith('/books')?ok([{bids:[['103.99','2']],asks:[['104.01','2']],ts:String(f.now())}]):ok([]));
+  await assert.rejects(()=>f.t.coordinatedDirectQuote(f.owner,'BTCUSDT'),/ALL_PATHS_UNAVAILABLE/);
+ });
+}
+await test('fresh timestamp in a failed primary book response still triggers a live full-book read',async()=>{
+ const f=fx(),id='ZEC-USDT-SWAP';let available=true;
+ f.setHandler(u=>{
+  if(u.pathname.endsWith('/trades'))return ok([{instId:id,px:'100',ts:String(f.now()-400)}]);
+  if(u.pathname.endsWith('/books')&&!available)return rate();
+  if(/\/books(?:-full)?$/.test(u.pathname))return ok([{bids:[['99.99','1']],asks:[['100.01','2']],ts:String(f.now())}]);
+  return ok([]);
+ });
+ await f.t.coordinatedDirectQuote(f.owner,'ZECUSDT');
+ available=false;f.advance(1500);
+ const q=await f.t.coordinatedDirectQuote(f.owner,'ZECUSDT');
+ assert.match(q.ticker._bookEndpoint,/books-full/);
+});
 for(const [name,tradeStep,bookStep,expected] of [
  ['fresh trade and book advance',1,1,true],['duplicate trade',0,1,false],
  ['duplicate book',1,0,false],['both unchanged',0,0,false],['out-of-order trade',-1,1,false],

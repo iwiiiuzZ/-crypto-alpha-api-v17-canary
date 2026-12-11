@@ -1,11 +1,11 @@
 {
-  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r16",
   "apiVersion": "7.6.0",
   "stateOwnerContract": "owner-local-dispatch-v1",
   "entry": "main-v188.js",
-  "sourceGitBlobSha": "60c79da4df30bfeb4cbd48aad0318961ef7a0274",
-  "priorLiveBuild": "crypto-alpha-worker-v27.6.3-desk-dual-r14",
-  "status": "DEPLOYED_AWAITING_OPERATIONAL_VERIFICATION",
+  "sourceGitBlobSha": "f7a9c2556fb26d98cc43df2899921120105618dc",
+  "priorLiveBuild": "crypto-alpha-worker-v27.6.3-desk-dual-r15",
+  "status": "CANDIDATE_NOT_DEPLOYED",
   "collectorRef": "main",
   "wranglerSha256": "a3af225a010f4729e3657e378a1e363612d36d0f0082f7ede2224440cf44fdae",
   "collectorSourceCommit": "3bb66820317139487c1b271a7c3c6b7a5c6f5584"

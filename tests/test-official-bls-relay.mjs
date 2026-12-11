@@ -59,3 +59,8 @@ assert.equal(reviewedRelayTarget(currentDesk,currentDesk),true);
 assert.equal(reviewedRelayTarget(currentDesk,'crypto-alpha-worker-v27.6.3-desk-dual-r14'),true);
 assert.equal(reviewedRelayTarget(currentDesk,'crypto-alpha-worker-v27.6.3-desk-dual-r13'),false);
 assert.equal(reviewedRelayTarget(currentDesk,'crypto-alpha-worker-v27.6.3-desk-dual-r16'),false);
+
+const r16='crypto-alpha-worker-v27.6.3-desk-dual-r16';
+assert.equal(reviewedRelayTarget(r16,currentDesk),true);
+assert.equal(reviewedRelayTarget(r16,r16),true);
+assert.equal(reviewedRelayTarget(r16,'crypto-alpha-worker-v27.6.3-desk-dual-r14'),false);
