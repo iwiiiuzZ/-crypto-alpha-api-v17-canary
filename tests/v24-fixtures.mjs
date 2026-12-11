@@ -13,7 +13,7 @@ async function test(name,fn){try{await fn();passed++;}catch(e){failed++;console.
 function fixture() {
   let now=Date.parse('2026-10-02T09:05:00Z');
   class Clock extends Date {constructor(...args){super(...(args.length?args:[now]));} static now(){return now;}}
-  const c={console,Date:Clock,Math,JSON,URL,URLSearchParams,Request,Response,Headers,crypto:webcrypto,structuredClone,setTimeout,clearTimeout,AbortController,
+  const c={console,TextEncoder,Date:Clock,Math,JSON,URL,URLSearchParams,Request,Response,Headers,crypto:webcrypto,structuredClone,setTimeout,clearTimeout,AbortController,
     fetch:async()=>{throw new Error('UNEXPECTED_LIVE_NETWORK');}};
   vm.createContext(c);vm.runInContext(source,c);
   const db=new Map();let tail=Promise.resolve();

@@ -4,7 +4,7 @@ import {requestJson} from './diagnostics.mjs';
 import {R5_BUILD} from './r5-preflight.mjs';
 export function reconcileMacroReferences(context,status,{now=Date.now(),build=R5_BUILD}={}){
  const retired=['ETHA_HOLDINGS','OKX_ETH_OPTIONS'];
- const intradayBuild=['crypto-alpha-worker-v27.6.3-desk-dual-r10','crypto-alpha-worker-v27.6.3-desk-dual-r11','crypto-alpha-worker-v27.6.3-desk-dual-r12','crypto-alpha-worker-v27.6.3-desk-dual-r13','crypto-alpha-worker-v27.6.3-desk-dual-r14','crypto-alpha-worker-v27.6.3-desk-dual-r15','crypto-alpha-worker-v27.6.3-desk-dual-r16'].includes(build);
+ const intradayBuild=['crypto-alpha-worker-v27.6.3-desk-dual-r10','crypto-alpha-worker-v27.6.3-desk-dual-r11','crypto-alpha-worker-v27.6.3-desk-dual-r12','crypto-alpha-worker-v27.6.3-desk-dual-r13','crypto-alpha-worker-v27.6.3-desk-dual-r14','crypto-alpha-worker-v27.6.3-desk-dual-r15','crypto-alpha-worker-v27.6.3-desk-dual-r16','crypto-alpha-worker-v27.6.3-desk-dual-r17'].includes(build);
  const expected=['US_INITIAL_CLAIMS','US_CONTINUED_CLAIMS','IBIT_HOLDINGS','ETHA_HOLDINGS','OKX_ETH_OPTIONS','OKX_BTC_OPTIONS'].filter(id=>!intradayBuild||!retired.includes(id));
  const receipt=status?.diagnostics?.macroReferenceReceipts;
  const rows=expected.map(id=>{

@@ -1,0 +1,23 @@
+{
+  "build": "crypto-alpha-worker-v27.6.3-desk-dual-r16",
+  "localDate": "2026-12-11",
+  "timeZone": "Asia/Shanghai",
+  "attachmentSha256": "6af8205222b2f0780889c6d0cfa24dd7145128850549e10ea821012febb855af",
+  "events": [
+    {
+      "asset": "ZEC",
+      "sample": "11:55",
+      "providerAccepted": "11:57:48",
+      "deviceLabel": "上午11:57",
+      "deviceCopies": 2
+    },
+    {
+      "asset": "BTC",
+      "sample": "12:15",
+      "providerAccepted": "12:18:28",
+      "deviceLabel": "1小时41分钟前",
+      "deviceCopiesVisible": 1
+    }
+  ],
+  "scope": "Natural Gate single-venue liquidation anomaly cards in iPhone Bark history. Device receipt confirmed for displayed cards. Duplicate transport origin not established."
+}

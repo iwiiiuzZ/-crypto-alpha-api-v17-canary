@@ -21,7 +21,7 @@ assert.equal(content.match(/^const BLS_COLLECTOR_REF = "([^"]+)";/m)?.[1],manife
 assert.match(manifest.collectorSourceCommit,/^[a-f0-9]{40}$/);
 assert.ok(fs.readFileSync(new URL('../.github/workflows/official-bls-relay.yml',import.meta.url),'utf8').includes('ref: '+manifest.collectorSourceCommit));
 assert.notEqual(build,manifest.priorLiveBuild,'Changed candidate must never impersonate currently deployed build');
-assert.equal(build,'crypto-alpha-worker-v27.6.3-desk-dual-r16');
+assert.equal(build,'crypto-alpha-worker-v27.6.3-desk-dual-r17');
 // User-created GitHub secrets cannot use its reserved GITHUB_ prefix.
 const workflows=new URL('../.github/workflows/',import.meta.url);
 for(const file of fs.readdirSync(workflows).filter(file=>/\.ya?ml$/.test(file))){
@@ -45,7 +45,7 @@ if(manifest.status==='CANDIDATE_NOT_DEPLOYED' && build.includes('-desk-dual-')){
 if (manifest.status === 'DEPLOYED_AWAITING_OPERATIONAL_VERIFICATION') {
  const read = name => JSON.parse(fs.readFileSync(new URL('../ops/' + name, import.meta.url), 'utf8'));
  const live = read('desk-production-baseline.json');
- const prior = read('desk-r15-baseline.json');
+ const prior = read('desk-r16-baseline.json');
  const staged = read('desk-staged-version.json');
  assert.equal(live.build, build);
  assert.equal(live.sourceGitBlobSha, gitBlob);

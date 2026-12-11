@@ -14,6 +14,7 @@ const scratch=fs.mkdtempSync(join(tmpdir(),'alpha-desk-macro-'));
 let r5i;
 try {
  fs.writeFileSync(join(scratch,'main-v188.js'),raw);
+ execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r17.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r16.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r15.patch',import.meta.url))],{cwd:scratch});
  execFileSync('git',['apply','--reverse',fileURLToPath(new URL('./baselines/desk-dual-r14.patch',import.meta.url))],{cwd:scratch});

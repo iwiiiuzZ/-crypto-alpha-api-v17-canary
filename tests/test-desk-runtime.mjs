@@ -288,3 +288,17 @@ f.advance(300000);
 await scanRisk(['SHORT_LIQ_USD']);
 assert.equal(notices().length,2);
 assert.equal(notices()[0].delivery.events[0].executionPermission,false);
+
+// Two independent flush owners can read the same pending snapshot before either HTTP call.
+{
+ const rows=new Map();let tail=Promise.resolve(),calls=0;
+ const isolated={get:async k=>structuredClone(rows.get(k)),put:async(k,v)=>rows.set(k,structuredClone(v))};
+ isolated.transaction=fn=>{const work=tail.then(()=>fn(isolated));tail=work.catch(()=>{});return work;};
+ const one={ctx:{storage:isolated},env:{}},two={ctx:{storage:isolated},env:{}};
+ f.c.countedSend=async()=>{calls++;await new Promise(r=>setTimeout(r,5));return {sent:true,providerAcceptedAt:at(f.now())};};
+ runInContext('sendBark=countedSend',f.c);
+ await api.alert(one,'CUSTOM:duplicate-regression','test title','test body');
+ await Promise.all([api.flush(one),api.flush(two)]);
+ assert.equal(calls,1);assert.equal(rows.get('desk:v2:alerts')[0].status,'ACCEPTED');
+ console.log('PASS concurrent owners send only one copy from a shared pending queue');
+}

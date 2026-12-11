@@ -1,0 +1,50 @@
+--- a/main-v188.js
++++ b/main-v188.js
+@@ -79,7 +79,7 @@
+ }
+ 
+ const DeskAiBridge=createDeskAiBridge();
+-const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r16";
++const BUILD = "crypto-alpha-worker-v27.6.3-desk-dual-r17";
+ const STATE_OWNER_CONTRACT="owner-local-dispatch-v1";
+ const LOCAL_SCANNER_OWNER=Symbol('localScannerOwner');
+ const API_VERSION = "7.6.0";
+@@ -6657,12 +6657,20 @@
+   const controller = new AbortController();
+   const timeout = setTimeout(() => controller.abort(), 6000);
+   try {
++  let messageId;
++  if (context.eventId) {
++    // Stable across restarts and retries. Keep risk escalations and later stages distinct.
++    const key = JSON.stringify(["juliu",attempt.kind,context.eventId,attempt.stage]);
++    const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));
++    messageId = Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,"0")).join("");
++  }
+   const response = await fetch(`${base}/push`, {
+     method: "POST",
+     signal: controller.signal,
+     headers: { "content-type": "application/json", accept: "application/json" },
+     body: JSON.stringify({
+       device_key: deviceKey,
++      id: messageId,
+       title: notification.title,
+       body: notification.body,
+       group: "CryptoAlpha",
+@@ -8926,8 +8934,16 @@
+     });
+     continue;
+    }
++   const claim=crypto.randomUUID();
++   const claimed=await storage.transaction(async tx=>{
++    const queue=await tx.get(DESK_ALERT_KEY)||[], latest=queue.find(r=>r.id===row.id);
++    if(!latest||['ACCEPTED','SUPPRESSED'].includes(latest.status)||latest.nextAt>Date.now())return false;
++    await tx.put(DESK_ALERT_KEY,queue.map(r=>r.id===row.id?{...r,claim,nextAt:Date.now()+60000}:r));
++    return true;
++   });
++   if(!claimed)continue;
+    let sent;try{sent=await sendBark(fastLocalEnvironment(owner),{title:row.title,body:row.body,level:'timeSensitive',url:'https://market-desk-cn.darkboard1.chatgpt.site/#overview'},{kind:'CONTROL',eventId:'DESK:'+row.id,stage:'AUTONOMOUS_NOTICE'});}catch{}
+-   await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id?r:{...r,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
++   await storage.transaction(async tx=>{const current=await tx.get(DESK_ALERT_KEY)||[];await tx.put(DESK_ALERT_KEY,current.map(r=>r.id!==row.id||r.claim!==claim||r.status==='SUPPRESSED'?r:{...r,claim:null,status:sent?.sent?'ACCEPTED':'FAILED',attempts:r.attempts+1,nextAt:Date.now()+Math.min(900000,10000*2**Math.min(r.attempts,6)),providerAcceptedAt:sent?.providerAcceptedAt||null,deviceReceiptVerified:r.deviceReceiptVerified===true}));});
+   }
+  })();try{return await owner.deskAlertWork;}finally{owner.deskAlertWork=null;}
+ }
