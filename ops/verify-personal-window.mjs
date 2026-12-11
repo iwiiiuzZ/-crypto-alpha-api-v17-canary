@@ -102,7 +102,8 @@ async function sample(){
     Date.parse(row.completedAt)>=Date.parse(row.attemptedAt)&&row.outcome==="PROVIDER_ACCEPTED"&&
     row.providerCode===200&&row.httpStatus>=200&&row.httpStatus<300&&
     (row.kind!=="CONTROL"||(row.stage==="AUTONOMOUS_NOTICE"&&row.eventId?.startsWith("DESK:")))
-  ).map(({kind,stage,completedAt})=>({kind,stage,completedAt})):null;
+  ).map(({kind,stage,eventId,completedAt})=>({kind,stage,completedAt,
+    eventDigest:eventId?createHash('sha256').update(JSON.stringify(['juliu',kind,eventId,stage])).digest('hex'):null})):null;
   const minute=(Math.floor(checked/60000)+480)%1440;
   return {paper,retirement,naturalReceipts,activeEvents:active.length,counters,newOpportunityWindow:minute>=1290&&minute<1380,checkedAt:state.checkedAt,deployedAt:live.deployedAt,deploymentId:live.deploymentId,versionId:live.versions[0].id,enabled:state.enabled,assets};
 }
