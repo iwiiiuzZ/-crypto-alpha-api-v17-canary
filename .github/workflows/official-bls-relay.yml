@@ -23,7 +23,7 @@ jobs:
       - name: Checkout pinned official source relay only
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: 260283349cabaceed285840d35a54b9397489f0f
+          ref: 94ff4883e5f1d49b06fc36128def9b097c6799fd
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '22'
