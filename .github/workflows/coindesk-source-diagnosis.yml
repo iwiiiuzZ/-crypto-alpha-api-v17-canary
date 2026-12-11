@@ -1,0 +1,27 @@
+name: Read CoinDesk public feed and live consumer diagnostics
+on:
+  push:
+    branches: [ops/coindesk-source-diagnosis]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect public source and consumer
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const source='https://www.coindesk.com/arc/outboundfeeds/rss/';
+          for(const url of [source,source+'?outputType=xml','https://crypto-alpha-api-v17-canary.id-mranran.workers.dev/?view=news']){
+            try{
+              const res=await fetch(url,{headers:{accept:url.includes('workers.dev')?'application/json':'application/rss+xml, application/atom+xml, text/xml'},signal:AbortSignal.timeout(20000)});
+              const body=await res.text();console.log(JSON.stringify({url,status:res.status,bytes:Buffer.byteLength(body),contentType:res.headers.get('content-type'),rss:/<rss\\b/i.test(body),items:(body.match(/<item\\b/gi)||[]).length}));
+              if(url.includes('workers.dev')){
+                function inspect(o){if(!o||typeof o!=='object')return;if([o.id,o.source,o.sourceId].includes('COINDESK'))console.log(JSON.stringify(Object.fromEntries(['id','source','sourceId','status','reason','failureStage','httpStatus','elapsedMs','fetchedAt'].filter(k=>k in o).map(k=>[k,o[k]]))));for(const v of Object.values(o))inspect(v);}
+                inspect(JSON.parse(body));
+              }
+            }catch(e){console.log(JSON.stringify({url,reason:e.message}));}
+          }
+          JS
