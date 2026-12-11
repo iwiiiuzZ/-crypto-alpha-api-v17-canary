@@ -1,0 +1,13 @@
+name: Read-only OKX fallback verification
+on:
+  push:
+    branches: [ops/verify-okx-trade-fallback]
+permissions:
+  contents: read
+jobs:
+  market-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - run: node ops/verify-okx-trade-fallback.mjs
